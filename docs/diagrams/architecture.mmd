@@ -1,0 +1,57 @@
+graph TB
+    subgraph UI["Web UI (React + Vite)"]
+        Dashboard
+        VexVerdicts["VEX Verdicts"]
+        VulnList["Vulnerability List"]
+        IaCView["IaC Explorer"]
+    end
+
+    subgraph API["FastAPI Backend"]
+        APIGW["REST API /api/v1"]
+        Auth["JWT Auth / RBAC"]
+        APIGW --> Auth
+    end
+
+    subgraph Worker["ARQ Worker (Redis)"]
+        SyncJob["sync_wazuh_vulns"]
+        TriageJob["triage_vuln"]
+        DriftJob["check_iac_drift"]
+    end
+
+    subgraph Pipeline["Triage Pipeline (PydanticAI)"]
+        Enrich["1. Deterministic Enrichment\n(EPSS, KEV, asset mapping)"]
+        Shortcut["2. Deterministic Shortcut\n(port blocked, module blacklisted)"]
+        LLMAgent["3. LLM Agent (optional)\n(PydanticAI + LiteLLM)"]
+        Guard["Anti-hallucination Guard\n(no evidence → under_investigation)"]
+        Verdict["OpenVEX Statement\n(affected/not_affected/under_investigation/fixed)"]
+        Enrich --> Shortcut --> LLMAgent --> Guard --> Verdict
+    end
+
+    subgraph MCP["MCP Servers"]
+        WazuhMCP["MCP Wazuh\n(list_agents, get_vulns\ncreate_cdb_entry)"]
+        GitIaCMCP["MCP Git/IaC\n(clone_repo, get_iac_context\ncheck_drift)"]
+        ThreatIntelMCP["MCP ThreatIntel\n(epss, cisa_kev)"]
+    end
+
+    subgraph External["External Systems"]
+        Wazuh["Wazuh Manager\n(REST API :55000)"]
+        Git["Git Repos\n(GitHub / GitLab / Gitea)"]
+        EPSSAPI["EPSS API\n(api.first.org)"]
+        KEVAPI["CISA KEV Feed\n(cisa.gov)"]
+        LLMProvider["LLM Provider\n(Ollama / OpenAI / Anthropic)"]
+    end
+
+    subgraph DB["Storage"]
+        SQLite["SQLite (dev)\nPostgreSQL (prod)"]
+        Redis["Redis\n(ARQ queue + cache)"]
+    end
+
+    UI <-->|HTTPS| API
+    API --> Worker
+    Worker --> Pipeline
+    Pipeline --> WazuhMCP & GitIaCMCP & ThreatIntelMCP
+    WazuhMCP <-->|HTTPS| Wazuh
+    GitIaCMCP <-->|HTTPS/SSH| Git
+    ThreatIntelMCP <-->|HTTPS| EPSSAPI & KEVAPI
+    LLMAgent <-->|HTTP| LLMProvider
+    API & Worker <--> SQLite & Redis

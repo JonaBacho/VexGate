@@ -1,0 +1,31 @@
+graph TB
+    subgraph ControlPlane["Control-Plane (Hosted / On-prem central)"]
+        CPAPI["FastAPI Backend"]
+        CPWorker["ARQ Workers"]
+        CPDB["PostgreSQL"]
+        CPRedis["Redis"]
+        CPUI["Web UI"]
+        CPAPI --- CPWorker --- CPDB & CPRedis
+        CPUI --- CPAPI
+    end
+
+    subgraph ClientA["Client A (Private Network)"]
+        CollectorA["VexGate Collector"]
+        WazuhA["Wazuh Manager A"]
+        GitA["Git Repos A"]
+        CollectorA --- WazuhA & GitA
+    end
+
+    subgraph ClientB["Client B (Isolated DC)"]
+        CollectorB["VexGate Collector"]
+        WazuhB["Wazuh Manager B"]
+        GitB["Git Repos B"]
+        CollectorB --- WazuhB & GitB
+    end
+
+    CollectorA -->|"HTTPS outbound only\nBearer token"| CPAPI
+    CollectorB -->|"HTTPS outbound only\nBearer token"| CPAPI
+
+    style ControlPlane fill:#1e3a5f,stroke:#3b82f6
+    style ClientA fill:#1a2e1a,stroke:#22c55e
+    style ClientB fill:#2e1a1a,stroke:#ef4444

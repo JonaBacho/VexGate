@@ -1,0 +1,123 @@
+name: vexgate
+
+services:
+  # ── Infrastructure ───────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    profiles: [prod]
+    environment:
+      POSTGRES_USER: vexgate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vexgate_dev}
+      POSTGRES_DB: vexgate
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vexgate"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Application services ─────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite+aiosqlite:///./vexgate.db}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./config:/app/config:ro
+      - vexgate_data:/app/data
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.worker
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite+aiosqlite:///./vexgate.db}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./config:/app/config:ro
+      - vexgate_data:/app/data
+      - git_cache:/tmp/vexgate-repos
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.ui
+    ports:
+      - "${UI_PORT:-3000}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # ── MCP Servers (standalone mode) ────────────────────────────────────────────
+  mcp-wazuh:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.worker
+    command: ["uv", "run", "--package", "vexgate-mcp-wazuh",
+              "python", "-m", "vexgate_mcp_wazuh.server"]
+    env_file: .env
+    volumes:
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+  mcp-gitiac:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.worker
+    command: ["uv", "run", "--package", "vexgate-mcp-gitiac",
+              "python", "-m", "vexgate_mcp_gitiac.server"]
+    env_file: .env
+    volumes:
+      - ./config:/app/config:ro
+      - git_cache:/tmp/vexgate-repos
+    restart: unless-stopped
+
+  mcp-threatintel:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.worker
+    command: ["uv", "run", "--package", "vexgate-mcp-threatintel",
+              "python", "-m", "vexgate_mcp_threatintel.server"]
+    env_file: .env
+    volumes:
+      - ./config:/app/config:ro
+      - threatintel_cache:/tmp/vexgate-cache
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  vexgate_data:
+  git_cache:
+  threatintel_cache:

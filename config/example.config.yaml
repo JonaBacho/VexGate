@@ -1,0 +1,207 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  VexGate — Declarative Configuration                                        ║
+# ║  All ${ENV_VAR} references are expanded at runtime from environment vars.   ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+version: "1"
+organization_id: "acme-corp"
+organization_name: "ACME Corporation"
+
+# ── Tenants (logical isolation units) ─────────────────────────────────────────
+tenants:
+  - id: production
+    name: Production Environment
+    description: "Main production cluster and infrastructure"
+    enabled: true
+    tags:
+      env: prod
+      tier: critical
+
+    wazuh_instances:
+      - id: wazuh-prod
+        name: "Wazuh Production"
+        url: "https://wazuh-manager.prod.example.com:55000"
+        api_key: "${WAZUH_PROD_API_KEY}"
+        verify_ssl: true
+        timeout_seconds: 30
+        sync_interval_seconds: 300
+        max_vulns_per_agent: 1000
+        permissions:
+          read: true
+          write_cdb_lists: true      # VexGate will manage CDB lists
+          write_rules: false         # never touch native rules
+          write_active_response: false
+          write_saved_queries: false
+        agents_filter:               # only sync agents in this group
+          group: "production"
+
+    git_repos:
+      - id: infra-terraform
+        name: "Infrastructure Terraform"
+        url: "https://github.com/acme/infra-terraform.git"
+        token: "${GH_TOKEN}"
+        branch: main
+        permissions:
+          read: true
+          propose_pr: true           # agent can open PRs with remediations
+          push_branch: false
+        iac_types:
+          - terraform
+          - ansible
+        path_allowlist:
+          - "environments/prod/**"
+          - "modules/**"
+        secret_exclusions:
+          - pattern: "**/*.tfvars"
+            reason: "May contain sensitive variable values"
+          - pattern: "**/*secret*"
+            reason: "Secret-named files"
+          - pattern: "**/*vault*"
+            reason: "Vault configuration"
+          - pattern: "**/*.key"
+            reason: "Private keys"
+          - pattern: "**/*.pem"
+            reason: "PEM certificates"
+          - pattern: "**/.env"
+            reason: "Environment files"
+          - pattern: "**/.env.*"
+            reason: "Environment files"
+
+      - id: k8s-helm
+        name: "Kubernetes Helm Charts"
+        url: "https://github.com/acme/k8s-configs.git"
+        token: "${GH_TOKEN}"
+        branch: main
+        permissions:
+          read: true
+          propose_pr: false
+        iac_types:
+          - helm
+          - argocd
+
+  - id: staging
+    name: Staging Environment
+    description: "Pre-production staging cluster"
+    enabled: true
+    tags:
+      env: staging
+      tier: standard
+
+    wazuh_instances:
+      - id: wazuh-staging
+        name: "Wazuh Staging"
+        url: "https://wazuh-manager.staging.example.com:55000"
+        api_key: "${WAZUH_STAGING_API_KEY}"
+        verify_ssl: true
+        sync_interval_seconds: 600
+        permissions:
+          read: true
+          write_cdb_lists: false     # read-only on staging
+
+    git_repos:
+      - id: infra-terraform-staging
+        name: "Infrastructure Terraform (staging branch)"
+        url: "https://github.com/acme/infra-terraform.git"
+        token: "${GH_TOKEN}"
+        branch: staging
+        permissions:
+          read: true
+          propose_pr: false
+        iac_types:
+          - terraform
+
+# ── LLM Providers ─────────────────────────────────────────────────────────────
+llm:
+  - id: ollama
+    provider: ollama
+    model: "llama3.1:70b"
+    base_url: "http://ollama:11434"
+    temperature: 0.1
+    max_tokens: 4096
+    data_minimization: false        # local — no data leaves the network
+    timeout_seconds: 120
+
+  - id: openai-gpt4o
+    provider: openai
+    model: "gpt-4o"
+    api_key: "${OPENAI_API_KEY}"
+    temperature: 0.1
+    max_tokens: 4096
+    data_minimization: true         # external — strip hostnames, IPs
+    timeout_seconds: 60
+
+  - id: anthropic-claude
+    provider: anthropic
+    model: "claude-sonnet-4-6"
+    api_key: "${ANTHROPIC_API_KEY}"
+    temperature: 0.1
+    max_tokens: 4096
+    data_minimization: true
+    timeout_seconds: 60
+
+default_llm_provider_id: ollama
+
+# ── Correlation Engine ─────────────────────────────────────────────────────────
+correlation:
+  confidence_threshold: 0.6         # below this → under_investigation
+  auto_approve_not_affected: false  # always require human review
+  invalidation_on_drift: true       # re-open verdicts when IaC changes
+  epss_threshold: 0.05              # skip CVEs with EPSS < 5%
+  cisa_kev_always_affected: true    # KEV CVEs are always escalated
+  max_iac_context_tokens: 8000      # LLM context budget for IaC snippets
+
+# ── Output / Integrations ─────────────────────────────────────────────────────
+output:
+  wazuh_integration:
+    enabled: true
+    strategy: cdb_lists             # options: cdb_lists, saved_queries, labels, disabled
+    cdb_list_name: vexgate_not_affected
+    tag_prefix: "vexgate:"
+
+  notifications:
+    - type: webhook
+      url: "${SLACK_WEBHOOK_URL}"
+      events:
+        - verdict_changed
+        - new_critical
+        - drift_detected
+
+# ── RBAC ──────────────────────────────────────────────────────────────────────
+rbac:
+  roles:
+    - name: viewer
+      permissions:
+        - verdicts:read
+        - vulns:read
+
+    - name: analyst
+      permissions:
+        - verdicts:read
+        - verdicts:update           # can approve/reject verdicts
+        - vulns:read
+        - vulns:sync                # can trigger syncs
+        - iac:read
+        - config:read
+
+    - name: admin
+      permissions:
+        - "*"                       # full access
+
+  users:
+    - email: "alice@acme.com"
+      role: analyst
+      tenants:
+        - production
+        - staging
+    - email: "bob@acme.com"
+      role: admin
+      tenants:
+        - "*"                       # all tenants
+
+# ── Federation (control-plane mode) ───────────────────────────────────────────
+federation:
+  enabled: false
+  # Uncomment to enable federated mode:
+  # control_plane_url: "https://vexgate.acme.com"
+  # collector_token: "${COLLECTOR_TOKEN}"
+  heartbeat_interval_seconds: 60

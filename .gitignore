@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+
+# uv / venv
+.venv/
+venv/
+.uv/
+# uv.lock is intentionally tracked — reproducible builds
+
+# Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*
+*vault*
+*.tfvars
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Testing / Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Docker
+*.override.yml
+
+# Node / UI
+services/ui/node_modules/
+services/ui/dist/
+services/ui/.vite/
+services/ui/coverage/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Alembic migrations (keep structure, ignore auto-generated)
+services/api/alembic/versions/*.py
+!services/api/alembic/versions/.gitkeep
