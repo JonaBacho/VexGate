@@ -33,10 +33,11 @@ export default function ConfigPage() {
 
           {/* Correlation */}
           <Section icon={Sliders} title="Correlation Settings">
-            {data?.correlation &&
-              Object.entries(data.correlation as Record<string, unknown>).map(([k, v]) => (
-                <Row key={k} label={k.replace(/_/g, ' ')} value={String(v)} />
-              ))}
+            {data?.correlation
+              ? Object.entries(data.correlation as Record<string, unknown>).map(([k, v]) => (
+                  <Row key={k} label={k.replace(/_/g, ' ')} value={String(v)} />
+                ))
+              : null}
           </Section>
         </>
       )}

@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
+  PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
 } from 'recharts'
-import { Shield, AlertTriangle, CheckCircle, Clock, Zap } from 'lucide-react'
+import { Shield, AlertTriangle, CheckCircle, Zap } from 'lucide-react'
+import type { VexStatement } from '@/lib/api'
 
 const STATUS_COLORS: Record<string, string> = {
   affected: '#ef4444',
@@ -182,7 +183,7 @@ function EmptyState({ label }: { label: string }) {
   )
 }
 
-function RecentVerdicts({ statements }: { statements: ReturnType<typeof api.vex.list> extends Promise<infer T> ? T['items'] : never[] }) {
+function RecentVerdicts({ statements }: { statements: VexStatement[] }) {
   if (statements.length === 0) {
     return <EmptyState label="No verdicts yet — trigger a triage job to get started" />
   }
