@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from pydantic_ai import RunContext  # noqa: TC002
@@ -79,7 +79,7 @@ async def _call_mcp_tool(
             if content:
                 import json
 
-                return json.loads(content[0].get("text", "{}"))
+                return cast("dict[str, Any]", json.loads(content[0].get("text", "{}")))
             return {}
         except Exception:
             logger.warning("MCP tool call failed: %s/%s", base_url, tool_name, exc_info=True)

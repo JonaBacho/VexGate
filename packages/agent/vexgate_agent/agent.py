@@ -153,8 +153,6 @@ def build_triage_agent(
     model_name: str,
     base_url: str | None = None,
     api_key: str | None = None,
-    _temperature: float = 0.1,
-    _max_tokens: int = 4096,
 ) -> Agent[TriageContext, TriageVerdict]:
     """Build a configured PydanticAI triage agent.
 
@@ -192,10 +190,9 @@ def build_triage_agent(
 
     agent: Agent[TriageContext, TriageVerdict] = Agent(
         model=model,
-        result_type=TriageVerdict,
+        output_type=TriageVerdict,
         system_prompt=SYSTEM_PROMPT,
         deps_type=TriageContext,
-        # Register tools
         tools=[
             get_iac_context,
             get_threat_intel,

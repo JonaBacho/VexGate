@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from vexgate_core.models.iac import IaCContext, IaCControlType, NetworkExposure
 from vexgate_core.models.vex import (
@@ -82,7 +82,7 @@ class TriagePipeline:
     def __init__(self, config: VexGateConfig, *, mock_mode: bool = False) -> None:
         self.config = config
         self.mock_mode = mock_mode
-        self._agent = None  # Lazy initialisation
+        self._agent: Any = None  # Lazy initialisation
 
     def _get_agent(self, tenant_id: str) -> Any:
         """Return (or build) the PydanticAI agent for the given tenant.
@@ -106,8 +106,6 @@ class TriagePipeline:
             model_name=llm_cfg.model,
             base_url=llm_cfg.base_url,
             api_key=llm_cfg.api_key.get_secret_value() if llm_cfg.api_key else None,
-            temperature=llm_cfg.temperature,
-            max_tokens=llm_cfg.max_tokens,
         )
         return self._agent
 
@@ -131,7 +129,7 @@ class TriagePipeline:
 
         # Direct call to our async tool function without an agent RunContext
         threat_intel = await _call_tool_direct(get_threat_intel, ctx_deps, vuln.cve)
-        return threat_intel
+        return cast("dict[str, Any]", threat_intel)
 
     # ------------------------------------------------------------------
     # Stage 2: Deterministic shortcut checks
@@ -485,14 +483,14 @@ class TriagePipeline:
                 ),
             )
             # Still fetch IaC context for the audit trail
-            iac_ctx = await _call_tool_direct(get_iac_context, ctx_deps, agent.name, tenant_id)
+            kev_iac_ctx = await _call_tool_direct(get_iac_context, ctx_deps, agent.name, tenant_id)
             return self._build_result(
                 vuln=vuln,
                 agent=agent,
                 tenant_id=tenant_id,
                 wazuh_instance_id=wazuh_instance_id,
                 verdict=kev_verdict,
-                iac_ctx=iac_ctx,
+                iac_ctx=kev_iac_ctx,
                 threat_intel=threat_intel,
                 llm_invoked=False,
                 llm_provider=None,
