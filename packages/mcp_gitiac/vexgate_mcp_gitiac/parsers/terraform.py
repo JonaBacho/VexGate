@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
-import re
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 import hcl2
 
@@ -14,7 +15,6 @@ from vexgate_core.models.iac import (
     IaCEvidence,
     IaCType,
     NetworkExposure,
-    PortExposure,
 )
 
 logger = logging.getLogger(__name__)
@@ -123,7 +123,7 @@ class TerraformParser:
         tf_file: Path,
         repo_path: Path,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> list[IaCEvidence]:
         raw_text = tf_file.read_text(encoding="utf-8", errors="replace")
         try:
@@ -157,7 +157,7 @@ class TerraformParser:
 
         return evidences
 
-    def _get_handler(self, resource_type: str):  # type: ignore[return]
+    def _get_handler(self, resource_type: str) -> Any:  # type: ignore[return]
         mapping = {
             "aws_security_group": self._handle_aws_security_group,
             "aws_vpc_security_group_ingress_rule": self._handle_aws_sg_ingress_rule,
@@ -180,7 +180,7 @@ class TerraformParser:
     def _handle_aws_security_group(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
@@ -205,7 +205,7 @@ class TerraformParser:
                 f"  ingress {{\n"
                 f"    from_port   = {from_port}\n"
                 f"    to_port     = {to_port}\n"
-                f"    protocol    = \"{protocol}\"\n"
+                f'    protocol    = "{protocol}"\n'
                 f"    cidr_blocks = {cidrs}\n"
                 f"  }}\n}}"
             )
@@ -250,7 +250,7 @@ class TerraformParser:
             f'resource "{resource_type}" "{resource_name}" {{\n'
             f"  from_port   = {from_port}\n"
             f"  to_port     = {to_port}\n"
-            f"  ip_protocol = \"{protocol}\"\n"
+            f'  ip_protocol = "{protocol}"\n'
             f"  cidr_ipv4   = {cidrs}\n}}"
         )
         line_start, line_end = _find_line_range(raw_text, excerpt)
@@ -281,7 +281,7 @@ class TerraformParser:
     def _handle_gcp_firewall(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
@@ -309,10 +309,10 @@ class TerraformParser:
 
             excerpt = (
                 f'resource "google_compute_firewall" "{resource_name}" {{\n'
-                f"  direction     = \"{direction}\"\n"
+                f'  direction     = "{direction}"\n'
                 f"  source_ranges = {source_ranges}\n"
                 f"  allow {{\n"
-                f"    protocol = \"{protocol}\"\n"
+                f'    protocol = "{protocol}"\n'
                 f"    ports    = {ports}\n"
                 f"  }}\n}}"
             )
@@ -344,7 +344,7 @@ class TerraformParser:
     def _handle_azure_nsg(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
@@ -358,24 +358,20 @@ class TerraformParser:
         for rule in security_rules:
             if not isinstance(rule, dict):
                 continue
-            evs = self._parse_azure_nsg_rule(
-                rule, resource_name, raw_text, rel_path, commit_sha
-            )
+            evs = self._parse_azure_nsg_rule(rule, resource_name, raw_text, rel_path, commit_sha)
             evidences.extend(evs)
         return evidences
 
     def _handle_azure_nsg_rule(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
         commit_sha: str,
     ) -> list[IaCEvidence]:
-        return self._parse_azure_nsg_rule(
-            body, resource_name, raw_text, rel_path, commit_sha
-        )
+        return self._parse_azure_nsg_rule(body, resource_name, raw_text, rel_path, commit_sha)
 
     def _parse_azure_nsg_rule(
         self,
@@ -401,11 +397,11 @@ class TerraformParser:
 
         excerpt = (
             f"security_rule {{\n"
-            f"  access                     = \"{access}\"\n"
-            f"  direction                  = \"{direction}\"\n"
-            f"  protocol                   = \"{protocol}\"\n"
-            f"  destination_port_range     = \"{dest_port}\"\n"
-            f"  source_address_prefix      = \"{src_prefix}\"\n"
+            f'  access                     = "{access}"\n'
+            f'  direction                  = "{direction}"\n'
+            f'  protocol                   = "{protocol}"\n'
+            f'  destination_port_range     = "{dest_port}"\n'
+            f'  source_address_prefix      = "{src_prefix}"\n'
             f"  priority                   = {priority}\n}}"
         )
         line_start, line_end = _find_line_range(raw_text, excerpt)
@@ -435,7 +431,7 @@ class TerraformParser:
     def _handle_k8s_network_policy(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
@@ -457,11 +453,11 @@ class TerraformParser:
 
         excerpt = (
             f'resource "kubernetes_network_policy" "{resource_name}" {{\n'
-            f"  metadata {{ name = \"{name}\" namespace = \"{namespace}\" }}\n"
+            f'  metadata {{ name = "{name}" namespace = "{namespace}" }}\n'
             f"  spec {{\n"
             f"    policy_types = {policy_types}\n"
-            f"    ingress rules count = {len(ingress_rules) if isinstance(ingress_rules, list) else 1}\n"
-            f"    egress rules count  = {len(egress_rules) if isinstance(egress_rules, list) else 1}\n"
+            f"    ingress rules = {len(ingress_rules) if isinstance(ingress_rules, list) else 1}\n"
+            f"    egress rules  = {len(egress_rules) if isinstance(egress_rules, list) else 1}\n"
             f"  }}\n}}"
         )
         line_start, line_end = _find_line_range(raw_text, excerpt)
@@ -531,7 +527,7 @@ class TerraformParser:
                 f"  spec.template.spec.security_context {{\n"
                 f"    run_as_non_root = {str(run_as_non_root).lower()}\n"
                 + (f"    run_as_user     = {run_as_user}\n" if run_as_user is not None else "")
-                + (f"    seccomp_profile {{ type = \"{seccomp_type}\" }}\n" if seccomp_type else "")
+                + (f'    seccomp_profile {{ type = "{seccomp_type}" }}\n' if seccomp_type else "")
                 + "  }}\n}}"
             )
             line_start, line_end = _find_line_range(raw_text, excerpt)
@@ -542,9 +538,8 @@ class TerraformParser:
                 controls.append(f"runAsUser={run_as_user}")
             if seccomp_type:
                 controls.append(f"seccompProfile={seccomp_type}")
-            summary = (
-                f"K8s pod-level securityContext for '{resource_name}': "
-                + ", ".join(controls or ["no restrictive controls set"])
+            summary = f"K8s pod-level securityContext for '{resource_name}': " + ", ".join(
+                controls or ["no restrictive controls set"]
             )
             evidences.append(
                 IaCEvidence(
@@ -586,7 +581,7 @@ class TerraformParser:
             add = caps.get("add", []) if caps else []
 
             excerpt = (
-                f"container \"{cname}\" {{\n"
+                f'container "{cname}" {{\n'
                 f"  security_context {{\n"
                 f"    read_only_root_filesystem  = {str(read_only_root).lower()}\n"
                 f"    allow_privilege_escalation = {str(allow_priv_esc).lower()}\n"
@@ -604,9 +599,8 @@ class TerraformParser:
                 controls.append("privileged=false")
             if drop:
                 controls.append(f"capabilities.drop={drop}")
-            summary = (
-                f"K8s container '{cname}' securityContext in '{resource_name}': "
-                + ", ".join(controls or ["no restrictive controls set"])
+            summary = f"K8s container '{cname}' securityContext in '{resource_name}': " + ", ".join(
+                controls or ["no restrictive controls set"]
             )
             evidences.append(
                 IaCEvidence(
@@ -628,7 +622,7 @@ class TerraformParser:
     def _handle_k8s_psp(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
@@ -641,7 +635,6 @@ class TerraformParser:
         privileged = spec.get("privileged", True)
         host_network = spec.get("host_network", True)
         host_pid = spec.get("host_pid", True)
-        run_as_non_root = spec.get("run_as_user", {})
 
         excerpt = (
             f'resource "kubernetes_pod_security_policy" "{resource_name}" {{\n'
@@ -659,9 +652,8 @@ class TerraformParser:
             controls.append("hostNetwork=false")
         if not host_pid:
             controls.append("hostPID=false")
-        summary = (
-            f"K8s PodSecurityPolicy '{resource_name}': "
-            + ", ".join(controls or ["no restrictive controls set"])
+        summary = f"K8s PodSecurityPolicy '{resource_name}': " + ", ".join(
+            controls or ["no restrictive controls set"]
         )
         return [
             IaCEvidence(
@@ -681,7 +673,7 @@ class TerraformParser:
     def _handle_k8s_namespace(
         self,
         body: dict[str, Any],
-        resource_type: str,
+        _resource_type: str,
         resource_name: str,
         raw_text: str,
         rel_path: str,
@@ -694,9 +686,7 @@ class TerraformParser:
         labels: dict[str, Any] = metadata.get("labels", {})
 
         psa_labels = {
-            k: v
-            for k, v in labels.items()
-            if k.startswith("pod-security.kubernetes.io/")
+            k: v for k, v in labels.items() if k.startswith("pod-security.kubernetes.io/")
         }
         if not psa_labels:
             return []
@@ -705,14 +695,13 @@ class TerraformParser:
         excerpt = (
             f'resource "kubernetes_namespace" "{resource_name}" {{\n'
             f"  metadata {{\n"
-            f"    name   = \"{ns_name}\"\n"
+            f'    name   = "{ns_name}"\n'
             f"    labels = {psa_labels}\n"
             f"  }}\n}}"
         )
         line_start, line_end = _find_line_range(raw_text, excerpt)
-        summary = (
-            f"K8s namespace '{ns_name}' has Pod Security Admission labels: "
-            + ", ".join(f"{k}={v}" for k, v in psa_labels.items())
+        summary = f"K8s namespace '{ns_name}' has Pod Security Admission labels: " + ", ".join(
+            f"{k}={v}" for k, v in psa_labels.items()
         )
         return [
             IaCEvidence(

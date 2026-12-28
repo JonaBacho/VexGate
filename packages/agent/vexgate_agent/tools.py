@@ -18,10 +18,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from pydantic_ai import RunContext
+from pydantic_ai import RunContext  # noqa: TC002
 
-from vexgate_core.config.schema import VexGateConfig
-from vexgate_core.models.iac import IaCContext, IaCControlType, IaCEvidence, NetworkExposure
+from vexgate_core.config.schema import VexGateConfig  # noqa: TC001
+from vexgate_core.models.iac import IaCContext, IaCEvidence, NetworkExposure
 
 logger = logging.getLogger(__name__)
 
@@ -78,12 +78,11 @@ async def _call_mcp_tool(
             content = data.get("result", {}).get("content", [])
             if content:
                 import json
+
                 return json.loads(content[0].get("text", "{}"))
             return {}
         except Exception:
-            logger.warning(
-                "MCP tool call failed: %s/%s", base_url, tool_name, exc_info=True
-            )
+            logger.warning("MCP tool call failed: %s/%s", base_url, tool_name, exc_info=True)
             return {}
 
 
@@ -93,7 +92,7 @@ async def _call_mcp_tool(
 
 
 async def get_iac_context(
-    ctx: RunContext[TriageContext],
+    _ctx: RunContext[TriageContext],
     asset_name: str,
     tenant_id: str,
 ) -> IaCContext:
@@ -136,7 +135,7 @@ async def get_iac_context(
 
 
 async def get_threat_intel(
-    ctx: RunContext[TriageContext],
+    _ctx: RunContext[TriageContext],
     cve_id: str,
 ) -> dict[str, Any]:
     """Retrieve threat intelligence signals for a CVE.
@@ -185,7 +184,7 @@ async def get_threat_intel(
 
 
 async def get_port_exposure(
-    ctx: RunContext[TriageContext],
+    _ctx: RunContext[TriageContext],
     asset_name: str,
     tenant_id: str,
     port: int,
@@ -250,7 +249,7 @@ async def get_compensatory_controls(
 
 
 async def get_kernel_module_blacklist(
-    ctx: RunContext[TriageContext],
+    _ctx: RunContext[TriageContext],
     asset_name: str,
     tenant_id: str,
     module_name: str,

@@ -35,10 +35,10 @@ class IaCControlType(StrEnum):
 class NetworkExposure(StrEnum):
     """How exposed a port/service is."""
 
-    PUBLIC = "public"       # reachable from Internet
-    INTERNAL = "internal"   # reachable within cluster/VPC
+    PUBLIC = "public"  # reachable from Internet
+    INTERNAL = "internal"  # reachable within cluster/VPC
     LOCALHOST = "localhost"  # only on the host itself
-    NONE = "none"           # blocked / not exposed
+    NONE = "none"  # blocked / not exposed
 
 
 class IaCEvidence(BaseModel):

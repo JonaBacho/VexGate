@@ -23,7 +23,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import TextContent, Tool
 
-from .epss import EPSSClient, EPSSData
+from .epss import EPSSClient
 from .kev import CISAKEVClient, KEVEntry
 
 logger = logging.getLogger(__name__)
@@ -263,6 +263,7 @@ async def _handle_enrich_vulnerability(arguments: dict[str, Any]) -> list[TextCo
 
     # Fetch both concurrently
     import asyncio
+
     epss_result, in_kev = await asyncio.gather(
         epss_client.get_epss(cve_id),
         kev_client.is_in_kev(cve_id),
@@ -296,9 +297,7 @@ async def _handle_enrich_vulnerability(arguments: dict[str, Any]) -> list[TextCo
                 f"Moderate exploitation probability: EPSS={epss_result.epss_score:.3f}"
             )
         else:
-            risk_signals.append(
-                f"Low exploitation probability: EPSS={epss_result.epss_score:.4f}"
-            )
+            risk_signals.append(f"Low exploitation probability: EPSS={epss_result.epss_score:.4f}")
 
     payload: dict[str, Any] = {
         "cve_id": cve_id,

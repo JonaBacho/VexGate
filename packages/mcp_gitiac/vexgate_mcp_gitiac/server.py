@@ -20,12 +20,11 @@ from pathlib import Path
 from typing import Any
 
 import mcp.server.stdio
-import mcp.types as types
 from mcp.server import Server
 
 from vexgate_core.config.loader import load_config
 from vexgate_core.models.iac import IaCContext, IaCEvidence, IaCType, NetworkExposure
-from vexgate_core.models.tenant import GitRepoConfig, Tenant
+from vexgate_core.models.tenant import GitRepoConfig  # noqa: TC001
 
 from .drift import DriftDetector
 from .parsers import AnsibleParser, ArgoCDParser, HelmParser, TerraformParser
@@ -42,9 +41,10 @@ app = Server("vexgate-mcp-gitiac")
 # Repo storage: map (tenant_id, repo_id) -> local clone path
 # ---------------------------------------------------------------------------
 
-_CLONE_BASE = Path(
-    os.environ.get("VEXGATE_GITIAC_CLONE_DIR", tempfile.gettempdir())
-) / "vexgate_gitiac_clones"
+_CLONE_BASE = (
+    Path(os.environ.get("VEXGATE_GITIAC_CLONE_DIR", tempfile.gettempdir()))
+    / "vexgate_gitiac_clones"
+)
 _clone_registry: dict[tuple[str, str], Path] = {}
 
 
@@ -53,7 +53,7 @@ _clone_registry: dict[tuple[str, str], Path] = {}
 # ---------------------------------------------------------------------------
 
 
-def _get_config():
+def _get_config() -> Any:
     return load_config()
 
 
@@ -75,9 +75,7 @@ def _is_secret_file(file_path: str, secret_exclusions: list[Any]) -> bool:
     """Return True if *file_path* matches any secret exclusion glob."""
     for rule in secret_exclusions:
         pattern = rule.pattern if hasattr(rule, "pattern") else str(rule)
-        if fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(
-            Path(file_path).name, pattern
-        ):
+        if fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(Path(file_path).name, pattern):
             return True
     return False
 
@@ -86,10 +84,7 @@ def _is_in_allowlist(file_path: str, path_allowlist: list[str]) -> bool:
     """Return True if *file_path* matches at least one allowlist glob."""
     if not path_allowlist or path_allowlist == ["**"]:
         return True
-    for pattern in path_allowlist:
-        if fnmatch.fnmatch(file_path, pattern):
-            return True
-    return False
+    return any(fnmatch.fnmatch(file_path, pattern) for pattern in path_allowlist)
 
 
 def _filter_evidences(
@@ -127,9 +122,11 @@ def _run_parsers(
     asset_name: str,
 ) -> tuple[list[IaCEvidence], dict[str, Any]]:
     """Run all configured parsers and return (evidences, argocd_meta)."""
-    iac_types = [t.lower() for t in repo_cfg.iac_types] if repo_cfg.iac_types else [
-        "terraform", "ansible", "helm", "argocd"
-    ]
+    iac_types = (
+        [t.lower() for t in repo_cfg.iac_types]
+        if repo_cfg.iac_types
+        else ["terraform", "ansible", "helm", "argocd"]
+    )
 
     evidences: list[IaCEvidence] = []
     argocd_meta: dict[str, Any] = {}
@@ -148,9 +145,7 @@ def _run_parsers(
 
     if "argocd" in iac_types:
         argocd_parser = ArgoCDParser(repo_id=repo_cfg.id, repo_url=repo_cfg.url)
-        argocd_evs, argocd_meta = argocd_parser.parse_repo(
-            repo_path, commit_sha, asset_name
-        )
+        argocd_evs, argocd_meta = argocd_parser.parse_repo(repo_path, commit_sha, asset_name)
         evidences.extend(argocd_evs)
 
     return evidences, argocd_meta
@@ -163,9 +158,7 @@ def _build_iac_context(
     asset_name: str,
     commit_sha: str,
 ) -> IaCContext:
-    all_evidences, argocd_meta = _run_parsers(
-        repo_path, repo_cfg, commit_sha, asset_name
-    )
+    all_evidences, argocd_meta = _run_parsers(repo_path, repo_cfg, commit_sha, asset_name)
     filtered = _filter_evidences(all_evidences, repo_cfg)
 
     # Derive network exposures from security group / network policy evidences
@@ -213,12 +206,8 @@ def _extract_ports_from_summary(
     results: list[tuple[int, str, NetworkExposure]] = []
 
     # Match patterns like "port 443/tcp", "port 80-8080/tcp", ":443"
-    port_pattern = re.compile(
-        r"port[s]?\s+(\d+)(?:-\d+)?(?:/(\w+))?", re.IGNORECASE
-    )
-    exposure_pattern = re.compile(
-        r"→\s*(public|internal|localhost|none)", re.IGNORECASE
-    )
+    port_pattern = re.compile(r"port[s]?\s+(\d+)(?:-\d+)?(?:/(\w+))?", re.IGNORECASE)
+    exposure_pattern = re.compile(r"→\s*(public|internal|localhost|none)", re.IGNORECASE)
 
     exposure = NetworkExposure.NONE
     em = exposure_pattern.search(summary)
@@ -273,11 +262,7 @@ async def gitiac_clone_or_update_repo(
     try:
         import git
 
-        token = (
-            repo_cfg.token.get_secret_value()
-            if repo_cfg.token
-            else None
-        )
+        token = repo_cfg.token.get_secret_value() if repo_cfg.token else None
         # Inject token into URL for HTTPS repos
         clone_url = repo_cfg.url
         if token and "https://" in clone_url:
@@ -362,9 +347,7 @@ async def gitiac_get_iac_context(
     effective_sha = commit_sha or head_sha or "HEAD"
 
     try:
-        ctx = _build_iac_context(
-            local_path, repo_cfg, tenant_id, asset_name, effective_sha
-        )
+        ctx = _build_iac_context(local_path, repo_cfg, tenant_id, asset_name, effective_sha)
         return json.dumps(_serialize_context(ctx), default=str)
     except Exception as exc:  # noqa: BLE001
         logger.exception("Error building IaC context for %s/%s", tenant_id, repo_id)
@@ -406,7 +389,8 @@ async def gitiac_list_assets(
             assets.update(_parse_ansible_inventory(inv_file))
 
     # --- Helm values files (look for 'hostname', 'nodeName', etc.) ---
-    for values_file in sorted(local_path.rglob("values.yaml")) + sorted(local_path.rglob("values.yml")):
+    helm_values = sorted(local_path.rglob("values.yaml")) + sorted(local_path.rglob("values.yml"))
+    for values_file in helm_values:
         if not _is_secret_file(
             str(values_file.relative_to(local_path)), repo_cfg.secret_exclusions
         ):
@@ -414,16 +398,12 @@ async def gitiac_list_assets(
 
     # --- Terraform: look for hostname / name tags ---
     for tf_file in sorted(local_path.rglob("*.tf")):
-        if not _is_secret_file(
-            str(tf_file.relative_to(local_path)), repo_cfg.secret_exclusions
-        ):
+        if not _is_secret_file(str(tf_file.relative_to(local_path)), repo_cfg.secret_exclusions):
             assets.update(_extract_assets_from_hcl(tf_file))
 
     # --- ArgoCD destinations ---
     for yaml_file in sorted(local_path.rglob("*.yaml")) + sorted(local_path.rglob("*.yml")):
-        if not _is_secret_file(
-            str(yaml_file.relative_to(local_path)), repo_cfg.secret_exclusions
-        ):
+        if not _is_secret_file(str(yaml_file.relative_to(local_path)), repo_cfg.secret_exclusions):
             assets.update(_extract_argocd_destinations(yaml_file))
 
     return json.dumps({"assets": sorted(assets)})
@@ -431,7 +411,6 @@ async def gitiac_list_assets(
 
 def _parse_ansible_inventory(path: Path) -> list[str]:
     """Extract host names from an Ansible inventory file (INI or YAML)."""
-    import re
 
     names: list[str] = []
     try:
@@ -493,7 +472,7 @@ def _extract_assets_from_hcl(path: Path) -> list[str]:
         text = path.read_text(encoding="utf-8", errors="replace")
         parsed = hcl2.loads(text)
         for resource_block in parsed.get("resource", []):
-            for resource_type, instances in resource_block.items():
+            for _resource_type, instances in resource_block.items():
                 if not isinstance(instances, dict):
                     continue
                 for resource_name, body in instances.items():
@@ -521,9 +500,7 @@ def _extract_argocd_destinations(path: Path) -> list[str]:
             for doc in yaml.safe_load_all(fh):
                 if not isinstance(doc, dict):
                     continue
-                if doc.get("kind") == "Application" and "argoproj.io" in doc.get(
-                    "apiVersion", ""
-                ):
+                if doc.get("kind") == "Application" and "argoproj.io" in doc.get("apiVersion", ""):
                     dest = (doc.get("spec") or {}).get("destination") or {}
                     if dest.get("namespace"):
                         names.append(dest["namespace"])
@@ -566,9 +543,7 @@ async def gitiac_get_network_exposure(
 
     head_sha = _get_repo_head_sha(local_path) or "HEAD"
     try:
-        ctx = _build_iac_context(
-            local_path, repo_cfg, tenant_id, asset_name, head_sha
-        )
+        ctx = _build_iac_context(local_path, repo_cfg, tenant_id, asset_name, head_sha)
         for pe in ctx.exposed_ports:
             if pe.port == port and pe.protocol.lower() == protocol.lower():
                 return json.dumps(
@@ -577,9 +552,7 @@ async def gitiac_get_network_exposure(
                         "protocol": protocol,
                         "exposure": pe.exposure.value,
                         "exposed_to_cidrs": pe.exposed_to_cidrs,
-                        "evidence": pe.evidence.model_dump(mode="json")
-                        if pe.evidence
-                        else None,
+                        "evidence": pe.evidence.model_dump(mode="json") if pe.evidence else None,
                     },
                     default=str,
                 )
@@ -642,7 +615,7 @@ async def gitiac_check_drift(
     # We need file paths — here we pass empty-path sentinels and check at SHA level
     # For a production use, callers should pass full IaCEvidence JSON instead,
     # but we support lightweight SHA-only checks too.
-    from vexgate_core.models.iac import IaCControlType, IaCType, IaCEvidence
+    from vexgate_core.models.iac import IaCControlType, IaCEvidence
 
     synthetic_evidences = [
         IaCEvidence(
@@ -716,9 +689,7 @@ async def gitiac_get_file_excerpt(
         )
 
     if not _is_in_allowlist(file_path, repo_cfg.path_allowlist):
-        return json.dumps(
-            {"error": f"'{file_path}' is not in the configured path_allowlist."}
-        )
+        return json.dumps({"error": f"'{file_path}' is not in the configured path_allowlist."})
 
     local_path = _clone_path(tenant_id, repo_id)
     if not (local_path / ".git").exists():

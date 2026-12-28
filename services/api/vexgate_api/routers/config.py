@@ -20,8 +20,7 @@ async def get_config_summary(
         "organization_name": config.organization_name,
         "tenants": len(config.tenants),
         "llm_providers": [
-            {"id": p.id, "provider": p.provider, "model": p.model}
-            for p in config.llm
+            {"id": p.id, "provider": p.provider, "model": p.model} for p in config.llm
         ],
         "default_llm_provider": config.default_llm_provider_id,
         "correlation": config.correlation.model_dump(),

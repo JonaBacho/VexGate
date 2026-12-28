@@ -6,6 +6,7 @@ control-plane is required.
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 from datetime import UTC, datetime
@@ -75,26 +76,28 @@ async def run_collection_loop(config_path: str) -> None:
                             await push_vuln_batch(batch, client)
                             logger.info(
                                 "Pushed %d vulns for agent %s (tenant=%s)",
-                                len(vulns), agent.name, tenant.id,
+                                len(vulns),
+                                agent.name,
+                                tenant.id,
                             )
 
                     except Exception as e:
                         logger.error(
                             "Collection error for %s/%s: %s",
-                            tenant.id, wazuh_cfg.id, e,
+                            tenant.id,
+                            wazuh_cfg.id,
+                            e,
                         )
 
             # Heartbeat
             if CONTROL_PLANE_URL:
-                try:
+                with contextlib.suppress(httpx.HTTPError):
                     await client.post(
                         f"{CONTROL_PLANE_URL}/api/v1/collector/heartbeat",
                         json={"timestamp": datetime.now(UTC).isoformat()},
                         headers={"Authorization": f"Bearer {COLLECTOR_TOKEN}"},
                         timeout=10,
                     )
-                except httpx.HTTPError:
-                    pass
 
             logger.info("Collection cycle complete, sleeping %ds", HEARTBEAT_INTERVAL)
             await asyncio.sleep(HEARTBEAT_INTERVAL)

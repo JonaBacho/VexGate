@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from vexgate_core.models.iac import IaCEvidence
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from vexgate_core.models.iac import IaCEvidence
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +22,8 @@ class DriftResult:
     """Evidence IDs (evidence.file_path + ':' + evidence.commit_sha) that are now stale."""
 
     changed_files: list[str] = field(default_factory=list)
-    """Repo-relative paths of files that changed between the evidence commit and the current commit."""
+    """Repo-relative paths of files that changed between the evidence commit
+    and the current commit."""
 
     new_commit_sha: str = ""
     """The current HEAD commit SHA used for comparison."""
@@ -98,9 +101,7 @@ class DriftDetector:
                 # No drift possible — same commit
                 continue
 
-            changed_files_for_sha = self._changed_files_between(
-                repo, old_sha, current_commit_sha
-            )
+            changed_files_for_sha = self._changed_files_between(repo, old_sha, current_commit_sha)
             if not changed_files_for_sha:
                 continue
 
@@ -152,9 +153,7 @@ class DriftDetector:
                     files.append(diff.b_path)
             return files
         except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Could not diff %s..%s: %s", old_sha[:8], new_sha[:8], exc
-            )
+            logger.warning("Could not diff %s..%s: %s", old_sha[:8], new_sha[:8], exc)
             return []
 
     @staticmethod

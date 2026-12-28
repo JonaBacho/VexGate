@@ -20,16 +20,17 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from vexgate_core.models.iac import IaCContext, IaCControlType
 from vexgate_core.models.vex import VexJustification, VexStatus
-from vexgate_core.models.vuln import WazuhAgent, WazuhVulnerability
+
+if TYPE_CHECKING:
+    from vexgate_core.models.iac import IaCContext
 
 from .tools import (
     TriageContext,
@@ -152,8 +153,8 @@ def build_triage_agent(
     model_name: str,
     base_url: str | None = None,
     api_key: str | None = None,
-    temperature: float = 0.1,
-    max_tokens: int = 4096,
+    _temperature: float = 0.1,
+    _max_tokens: int = 4096,
 ) -> Agent[TriageContext, TriageVerdict]:
     """Build a configured PydanticAI triage agent.
 
@@ -181,10 +182,8 @@ def build_triage_agent(
     # Strip provider prefix for the OpenAI model name if proxying via LiteLLM
     # e.g. "ollama/llama3.1:70b" → "llama3.1:70b" when base_url points to Ollama
     openai_model_name = model_name
-    if base_url and "/" in model_name:
-        # Keep full name when using LiteLLM proxy; strip only for direct Ollama
-        if "ollama" in base_url.lower():
-            openai_model_name = model_name.split("/", 1)[-1]
+    if base_url and "/" in model_name and "ollama" in base_url.lower():
+        openai_model_name = model_name.split("/", 1)[-1]
 
     model = OpenAIChatModel(
         openai_model_name,

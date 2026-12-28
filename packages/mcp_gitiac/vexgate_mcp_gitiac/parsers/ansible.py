@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 import yaml
 
@@ -71,11 +73,28 @@ def _load_yaml_file(path: Path) -> Any:
 def _task_module(task: dict[str, Any]) -> str | None:
     """Return the Ansible module name used in a task dict."""
     for key in task:
-        if key not in ("name", "when", "loop", "vars", "notify", "tags",
-                       "register", "ignore_errors", "become", "become_user",
-                       "no_log", "failed_when", "changed_when", "delegate_to",
-                       "environment", "with_items", "with_list", "block",
-                       "rescue", "always"):
+        if key not in (
+            "name",
+            "when",
+            "loop",
+            "vars",
+            "notify",
+            "tags",
+            "register",
+            "ignore_errors",
+            "become",
+            "become_user",
+            "no_log",
+            "failed_when",
+            "changed_when",
+            "delegate_to",
+            "environment",
+            "with_items",
+            "with_list",
+            "block",
+            "rescue",
+            "always",
+        ):
             return key
     return None
 
@@ -109,15 +128,18 @@ class AnsibleParser:
         self,
         repo_path: Path,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> list[IaCEvidence]:
         """Walk *repo_path* and return all security-relevant Ansible IaCEvidence."""
         evidences: list[IaCEvidence] = []
         # Collect playbooks and role task files
         patterns = [
-            "*.yml", "*.yaml",
-            "roles/*/tasks/*.yml", "roles/*/tasks/*.yaml",
-            "playbooks/*.yml", "playbooks/*.yaml",
+            "*.yml",
+            "*.yaml",
+            "roles/*/tasks/*.yml",
+            "roles/*/tasks/*.yaml",
+            "playbooks/*.yml",
+            "playbooks/*.yaml",
         ]
         seen: set[Path] = set()
         for pattern in patterns:
@@ -126,7 +148,7 @@ class AnsibleParser:
                     continue
                 seen.add(path)
                 try:
-                    file_evs = self._parse_file(path, repo_path, commit_sha, asset_name)
+                    file_evs = self._parse_file(path, repo_path, commit_sha, _asset_name)
                     evidences.extend(file_evs)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Failed to parse Ansible file %s: %s", path, exc)
@@ -141,7 +163,7 @@ class AnsibleParser:
         path: Path,
         repo_path: Path,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> list[IaCEvidence]:
         content = _load_yaml_file(path)
         if not content:
@@ -235,12 +257,7 @@ class AnsibleParser:
         if not (is_blacklist or state == "absent"):
             return []
 
-        excerpt = (
-            f"- name: {task_name}\n"
-            f"  {module}:\n"
-            f"    name:  {mod_name}\n"
-            f"    state: {state}\n"
-        )
+        excerpt = f"- name: {task_name}\n  {module}:\n    name:  {mod_name}\n    state: {state}\n"
         line_start = _find_line(raw_text, mod_name)
         summary = (
             f"Ansible: kernel module '{mod_name}' is blacklisted/unloaded "
@@ -273,9 +290,11 @@ class AnsibleParser:
         task_name = task.get("name", "")
 
         # command/shell: only flag if the command string contains firewall keywords
-        if module in ("command", "ansible.builtin.command",
-                      "shell", "ansible.builtin.shell"):
-            cmd = args if isinstance(args, str) else str(args.get("cmd", args.get("_raw_params", "")))
+        if module in ("command", "ansible.builtin.command", "shell", "ansible.builtin.shell"):
+            if isinstance(args, str):
+                cmd = args
+            else:
+                cmd = str(args.get("cmd", args.get("_raw_params", "")))
             if not any(kw in cmd for kw in _FIREWALL_CMD_KEYWORDS):
                 return []
             excerpt = f"- name: {task_name}\n  {module}: {cmd}\n"
@@ -321,7 +340,7 @@ class AnsibleParser:
             parts.append(f"src={src}")
 
         excerpt = f"- name: {task_name}\n  {module}:\n"
-        for k, v in (args.items() if isinstance(args, dict) else {}.items()):
+        for k, v in args.items() if isinstance(args, dict) else {}.items():
             excerpt += f"    {k}: {v}\n"
 
         line_start = _find_line(raw_text, task_name) if task_name else 1
@@ -360,12 +379,7 @@ class AnsibleParser:
 
         name = args.get("name", args.get("pkg", ""))
         task_name = task.get("name", "")
-        excerpt = (
-            f"- name: {task_name}\n"
-            f"  {module}:\n"
-            f"    name:  {name}\n"
-            f"    state: absent\n"
-        )
+        excerpt = f"- name: {task_name}\n  {module}:\n    name:  {name}\n    state: absent\n"
         line_start = _find_line(raw_text, str(name)[:40])
         summary = (
             f"Ansible: package '{name}' is removed (state=absent) — "
@@ -432,8 +446,7 @@ class AnsibleParser:
         )
         line_start = _find_line(raw_text, sysctl_name)
         summary = (
-            f"Ansible: kernel parameter '{sysctl_name}' set to '{value}' — "
-            f"kernel hardening control"
+            f"Ansible: kernel parameter '{sysctl_name}' set to '{value}' — kernel hardening control"
         )
         return [
             IaCEvidence(

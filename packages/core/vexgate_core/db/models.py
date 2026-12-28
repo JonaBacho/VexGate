@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import field_validator
 from sqlmodel import JSON, Column, Field, SQLModel
 
 
@@ -45,9 +44,7 @@ class VexStatementRow(SQLModel, table=True):
     confidence_score: float
     impact_statement: str | None = None
     action_statement: str | None = None
-    iac_evidences: list[dict[str, Any]] = Field(
-        default_factory=list, sa_column=Column(JSON)
-    )
+    iac_evidences: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     invalidated_at: datetime | None = None

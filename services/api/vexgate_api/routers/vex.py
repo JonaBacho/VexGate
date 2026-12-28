@@ -4,9 +4,8 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlmodel import select
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from vexgate_core.db.models import VexStatementRow
 from vexgate_core.models.vex import VexStatus
@@ -19,14 +18,14 @@ router = APIRouter()
 @router.get("")
 async def list_statements(
     db: SessionDep,
-    user: Annotated[dict, Depends(require_permission("verdicts:read"))],
-    tenant_id: str | None = Query(default=None),
-    cve: str | None = Query(default=None),
-    agent_id: str | None = Query(default=None),
-    statement_status: VexStatus | None = Query(default=None, alias="status"),
-    only_valid: bool = Query(default=True),
-    limit: int = Query(default=50, le=500),
-    offset: int = Query(default=0),
+    _user: Annotated[dict, Depends(require_permission("verdicts:read"))],
+    tenant_id: str | None = Query(default=None),  # noqa: B008
+    cve: str | None = Query(default=None),  # noqa: B008
+    agent_id: str | None = Query(default=None),  # noqa: B008
+    statement_status: VexStatus | None = Query(default=None, alias="status"),  # noqa: B008
+    only_valid: bool = Query(default=True),  # noqa: B008
+    limit: int = Query(default=50, le=500),  # noqa: B008
+    offset: int = Query(default=0),  # noqa: B008
 ) -> dict:
     stmt = select(VexStatementRow)
     if tenant_id:
@@ -54,7 +53,7 @@ async def list_statements(
 async def get_statement(
     statement_id: UUID,
     db: SessionDep,
-    user: Annotated[dict, Depends(require_permission("verdicts:read"))],
+    _user: Annotated[dict, Depends(require_permission("verdicts:read"))],
 ) -> dict:
     row = await db.get(VexStatementRow, statement_id)
     if row is None:
@@ -85,7 +84,7 @@ async def invalidate_statement(
     statement_id: UUID,
     reason: str,
     db: SessionDep,
-    user: UserDep,
+    _user: UserDep,
     _perm: Annotated[dict, Depends(require_permission("verdicts:update"))],
 ) -> dict:
     row = await db.get(VexStatementRow, statement_id)
@@ -104,13 +103,14 @@ async def invalidate_statement(
 @router.get("/export/openvex")
 async def export_openvex(
     db: SessionDep,
-    user: Annotated[dict, Depends(require_permission("verdicts:read"))],
-    tenant_id: str | None = Query(default=None),
-    only_valid: bool = Query(default=True),
+    _user: Annotated[dict, Depends(require_permission("verdicts:read"))],
+    tenant_id: str | None = Query(default=None),  # noqa: B008
+    only_valid: bool = Query(default=True),  # noqa: B008
 ) -> Response:
     """Export all valid statements as an OpenVEX JSON document."""
     import json
     from uuid import uuid4
+
     from vexgate_core.models.vex import OPENVEX_CONTEXT, OPENVEX_NS
 
     stmt = select(VexStatementRow)
@@ -153,9 +153,9 @@ async def trigger_triage(
     tenant_id: str,
     cve: str,
     agent_id: str,
-    db: SessionDep,
-    config: ConfigDep,
-    user: Annotated[dict, Depends(require_permission("verdicts:create"))],
+    _db: SessionDep,
+    _config: ConfigDep,
+    _user: Annotated[dict, Depends(require_permission("verdicts:create"))],
 ) -> dict:
     """Manually trigger triage for a specific CVE × agent pair."""
     return {

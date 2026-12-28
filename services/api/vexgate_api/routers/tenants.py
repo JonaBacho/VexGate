@@ -45,12 +45,10 @@ async def get_tenant(
         "description": tenant.description,
         "enabled": tenant.enabled,
         "wazuh_instances": [
-            {"id": w.id, "name": w.name, "url": w.url}
-            for w in tenant.wazuh_instances
+            {"id": w.id, "name": w.name, "url": w.url} for w in tenant.wazuh_instances
         ],
         "git_repos": [
-            {"id": r.id, "name": r.name, "url": r.url, "branch": r.branch}
-            for r in tenant.git_repos
+            {"id": r.id, "name": r.name, "url": r.url, "branch": r.branch} for r in tenant.git_repos
         ],
         "tags": tenant.tags,
     }

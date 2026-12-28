@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from tenacity import (
@@ -15,7 +15,9 @@ from tenacity import (
 )
 
 from vexgate_core.models.vuln import WazuhAgent, WazuhCVSS, WazuhVulnerability, WazuhVulnSeverity
-from vexgate_core.models.tenant import WazuhConfig
+
+if TYPE_CHECKING:
+    from vexgate_core.models.tenant import WazuhConfig
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +56,11 @@ class WazuhNotFoundError(WazuhAPIError):
 
 
 def _is_retryable(exc: BaseException) -> bool:
-    return isinstance(exc, (WazuhRateLimitError, WazuhAPIError)) and isinstance(exc, WazuhAPIError) and exc.status_code in (429, 503, 502, 504)
+    return (
+        isinstance(exc, (WazuhRateLimitError, WazuhAPIError))
+        and isinstance(exc, WazuhAPIError)
+        and exc.status_code in (429, 503, 502, 504)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -100,10 +106,12 @@ def _parse_vulnerability(raw: dict[str, Any]) -> WazuhVulnerability:
     cvss_raw = raw.get("cvss")
     cvss: WazuhCVSS | None = None
     if isinstance(cvss_raw, dict):
+        cvss3 = cvss_raw.get("cvss3", {})
+        cvss2 = cvss_raw.get("cvss2", {})
         cvss = WazuhCVSS(
             version=cvss_raw.get("version"),
-            score=cvss_raw.get("cvss3", {}).get("base_score") or cvss_raw.get("cvss2", {}).get("base_score"),
-            vector=cvss_raw.get("cvss3", {}).get("vector") or cvss_raw.get("cvss2", {}).get("vector"),
+            score=cvss3.get("base_score") or cvss2.get("base_score"),
+            vector=cvss3.get("vector") or cvss2.get("vector"),
         )
 
     package_raw = raw.get("package", {}) if isinstance(raw.get("package"), dict) else {}
@@ -189,7 +197,9 @@ class WazuhClient:
         if resp.status_code == 401:
             raise WazuhAuthError("Authentication failed (401). Check api_key.", status_code=401)
         if resp.status_code == 403:
-            raise WazuhAuthError("Authorisation denied (403). Insufficient privileges.", status_code=403)
+            raise WazuhAuthError(
+                "Authorisation denied (403). Insufficient privileges.", status_code=403
+            )
         if resp.status_code == 404:
             raise WazuhNotFoundError(f"Resource not found: {path}", status_code=404)
         if resp.status_code == 429:
@@ -338,7 +348,7 @@ class WazuhClient:
         Returns a dict with keys ``name``, ``items`` (list of ``{key, value}``),
         and ``path``.
         """
-        data = await self._get(f"/lists", list_path=list_name)
+        data = await self._get("/lists", list_path=list_name)
         if isinstance(data, dict):
             affected: list[dict[str, Any]] = (
                 data.get("data", {}).get("affected_items", [])
@@ -413,9 +423,7 @@ class WazuhClient:
         Requires ``write_rules`` permission.
         """
         if not self._config.permissions.write_rules:
-            raise PermissionError(
-                f"write_rules is disabled for Wazuh instance '{self._config.id}'"
-            )
+            raise PermissionError(f"write_rules is disabled for Wazuh instance '{self._config.id}'")
 
         try:
             await self._request(
@@ -471,7 +479,7 @@ class WazuhClient:
     # Context manager support
     # ------------------------------------------------------------------
 
-    async def __aenter__(self) -> "WazuhClient":
+    async def __aenter__(self) -> WazuhClient:
         return self
 
     async def __aexit__(self, *_: Any) -> None:

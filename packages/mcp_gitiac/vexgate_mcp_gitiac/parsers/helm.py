@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 import yaml
 
@@ -13,7 +15,6 @@ from vexgate_core.models.iac import (
     IaCEvidence,
     IaCType,
     NetworkExposure,
-    PortExposure,
 )
 
 logger = logging.getLogger(__name__)
@@ -104,11 +105,12 @@ class HelmParser:
         # Parse all YAML template files
         templates_dir = chart_dir / "templates"
         if templates_dir.is_dir():
-            for tmpl_file in sorted(templates_dir.rglob("*.yaml")) + sorted(templates_dir.rglob("*.yml")):
+            tmpl_files = sorted(templates_dir.rglob("*.yaml")) + sorted(
+                templates_dir.rglob("*.yml")
+            )
+            for tmpl_file in tmpl_files:
                 try:
-                    evs = self._parse_template_file(
-                        tmpl_file, repo_path, commit_sha, asset_name
-                    )
+                    evs = self._parse_template_file(tmpl_file, repo_path, commit_sha, asset_name)
                     evidences.extend(evs)
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("Failed to parse template %s: %s", tmpl_file, exc)
@@ -119,9 +121,7 @@ class HelmParser:
             chart_dir / "values.yml",
         ):
             if values_file.exists():
-                evs = self._parse_values_file(
-                    values_file, repo_path, commit_sha, asset_name
-                )
+                evs = self._parse_values_file(values_file, repo_path, commit_sha, asset_name)
                 evidences.extend(evs)
                 break
 
@@ -159,6 +159,7 @@ class HelmParser:
     def _strip_helm_templates(text: str) -> str:
         """Replace {{ ... }} blocks with an empty-string placeholder."""
         import re
+
         # Replace {{ ... }} with empty string to allow YAML parsing
         return re.sub(r"\{\{[^}]*\}\}", '""', text)
 
@@ -168,7 +169,7 @@ class HelmParser:
         raw_text: str,
         rel_path: str,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> list[IaCEvidence]:
         kind = doc.get("kind", "")
         evidences: list[IaCEvidence] = []
@@ -231,8 +232,13 @@ class HelmParser:
             csc = container.get("securityContext") or {}
             if csc:
                 ev = self._make_container_security_context_evidence(
-                    csc, container.get("name", "unknown"), name, kind,
-                    raw_text, rel_path, commit_sha
+                    csc,
+                    container.get("name", "unknown"),
+                    name,
+                    kind,
+                    raw_text,
+                    rel_path,
+                    commit_sha,
                 )
                 if ev:
                     evidences.append(ev)
@@ -263,8 +269,6 @@ class HelmParser:
     ) -> IaCEvidence | None:
         run_as_non_root = sc.get("runAsNonRoot", False)
         run_as_user = sc.get("runAsUser")
-        run_as_group = sc.get("runAsGroup")
-        fs_group = sc.get("fsGroup")
         seccomp = sc.get("seccompProfile") or {}
         seccomp_type = seccomp.get("type") if seccomp else None
         apparmor = sc.get("appArmorProfile") or {}
@@ -285,9 +289,8 @@ class HelmParser:
 
         excerpt = _yaml_excerpt({"securityContext": sc})
         line_start = _find_line(raw_text, "securityContext")
-        summary = (
-            f"Helm {kind} '{workload_name}' pod-level securityContext: "
-            + (", ".join(controls) if controls else "no restrictive controls")
+        summary = f"Helm {kind} '{workload_name}' pod-level securityContext: " + (
+            ", ".join(controls) if controls else "no restrictive controls"
         )
         return IaCEvidence(
             repo_id=self.repo_id,
@@ -317,7 +320,6 @@ class HelmParser:
         privileged = csc.get("privileged", False)
         caps = csc.get("capabilities") or {}
         drop = caps.get("drop") or []
-        add = caps.get("add") or []
         run_as_non_root = csc.get("runAsNonRoot", False)
         run_as_user = csc.get("runAsUser")
         seccomp = csc.get("seccompProfile") or {}
@@ -419,7 +421,6 @@ class HelmParser:
         for p in ports:
             if isinstance(p, dict):
                 port_str = str(p.get("port", ""))
-                target = p.get("targetPort", "")
                 node_port = p.get("nodePort", "")
                 proto = p.get("protocol", "TCP")
                 desc = f"{port_str}/{proto}"
@@ -466,18 +467,21 @@ class HelmParser:
         meta = doc.get("metadata") or {}
         labels = meta.get("labels") or {}
         psa_labels = {
-            k: v for k, v in labels.items()
-            if k.startswith("pod-security.kubernetes.io/")
+            k: v for k, v in labels.items() if k.startswith("pod-security.kubernetes.io/")
         }
         if not psa_labels:
             return []
 
         ns_name = meta.get("name", "unknown")
-        excerpt = _yaml_excerpt({"kind": "Namespace", "metadata": {"name": ns_name, "labels": psa_labels}})
+        excerpt = _yaml_excerpt(
+            {
+                "kind": "Namespace",
+                "metadata": {"name": ns_name, "labels": psa_labels},
+            }
+        )
         line_start = _find_line(raw_text, ns_name)
-        summary = (
-            f"Helm Namespace '{ns_name}' has Pod Security Admission labels: "
-            + ", ".join(f"{k}={v}" for k, v in psa_labels.items())
+        summary = f"Helm Namespace '{ns_name}' has Pod Security Admission labels: " + ", ".join(
+            f"{k}={v}" for k, v in psa_labels.items()
         )
         return [
             IaCEvidence(
@@ -529,9 +533,8 @@ class HelmParser:
 
         excerpt = _yaml_excerpt(doc)
         line_start = _find_line(raw_text, name)
-        summary = (
-            f"Helm PodSecurityPolicy '{name}': "
-            + (", ".join(controls) if controls else "no restrictive controls")
+        summary = f"Helm PodSecurityPolicy '{name}': " + (
+            ", ".join(controls) if controls else "no restrictive controls"
         )
         return IaCEvidence(
             repo_id=self.repo_id,
@@ -555,7 +558,7 @@ class HelmParser:
         path: Path,
         repo_path: Path,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> list[IaCEvidence]:
         content = _load_yaml_all(path)
         if not content:

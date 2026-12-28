@@ -5,8 +5,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator
-
+from pydantic import BaseModel, Field, field_validator
 
 OPENVEX_CONTEXT = "https://openvex.dev/ns/v0.2.0"
 OPENVEX_NS = "https://vexgate.dev/vex/"
@@ -76,9 +75,7 @@ class IaCEvidenceRef(BaseModel):
     line_end: int
     commit_sha: str
     excerpt: str = Field(description="Exact code snippet proving the mitigation")
-    control_type: str = Field(
-        description="e.g. NetworkPolicy, securityContext, Ansible blacklist"
-    )
+    control_type: str = Field(description="e.g. NetworkPolicy, securityContext, Ansible blacklist")
 
 
 class VexStatement(BaseModel):
@@ -129,9 +126,7 @@ class VexDocument(BaseModel):
     """OpenVEX document — container for one or more statements."""
 
     context: str = OPENVEX_CONTEXT
-    id: str = Field(
-        default_factory=lambda: f"{OPENVEX_NS}{uuid4()}"
-    )
+    id: str = Field(default_factory=lambda: f"{OPENVEX_NS}{uuid4()}")
     author: str = "VexGate Agent"
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     version: int = 1
@@ -156,9 +151,7 @@ class VexDocument(BaseModel):
                         "description": stmt.vulnerability.description,
                     },
                     "timestamp": stmt.timestamp.isoformat() + "Z",
-                    "products": [
-                        {"@id": p.id, "name": p.name} for p in stmt.products
-                    ],
+                    "products": [{"@id": p.id, "name": p.name} for p in stmt.products],
                     "status": stmt.status.value,
                     "justification": stmt.justification.value if stmt.justification else None,
                     "impact_statement": stmt.impact_statement,

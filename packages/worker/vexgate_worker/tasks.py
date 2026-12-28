@@ -4,13 +4,11 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from arq import ArqRedis
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from vexgate_core.config import load_config
-from vexgate_core.db.models import AuditLogRow, DriftEventRow, VexStatementRow, VulnRow
+from vexgate_core.db.models import VexStatementRow, VulnRow
 from vexgate_core.db.session import get_engine
-from vexgate_core.models.vex import VexStatus
 
 from .settings import JOB_TIMEOUT, KEEP_RESULT, MAX_JOBS, REDIS_SETTINGS
 
@@ -45,7 +43,9 @@ async def sync_wazuh_vulns(
             for vuln in vulns:
                 fp = vuln.fingerprint
                 result = await db.exec(
-                    __import__("sqlmodel", fromlist=["select"]).select(VulnRow).where(
+                    __import__("sqlmodel", fromlist=["select"])
+                    .select(VulnRow)
+                    .where(
                         VulnRow.fingerprint == fp,
                         VulnRow.tenant_id == tenant_id,
                     )
@@ -75,7 +75,10 @@ async def sync_wazuh_vulns(
 
     logger.info(
         "sync_wazuh_vulns: tenant=%s wazuh=%s new=%d updated=%d",
-        tenant_id, wazuh_instance_id, new_count, updated_count,
+        tenant_id,
+        wazuh_instance_id,
+        new_count,
+        updated_count,
     )
     return {
         "tenant_id": tenant_id,
@@ -92,7 +95,7 @@ async def triage_vuln(
 ) -> dict[str, Any]:
     """Run the triage pipeline for a single vulnerability row."""
     from vexgate_agent.pipeline import TriagePipeline
-    from vexgate_core.models.vuln import WazuhVulnerability, WazuhAgent, WazuhVulnSeverity
+    from vexgate_core.models.vuln import WazuhAgent, WazuhVulnerability, WazuhVulnSeverity
 
     config = ctx["config"]
 
@@ -124,9 +127,7 @@ async def triage_vuln(
             agent_id=vuln_row.agent_id,
             status=result.statement.status.value,
             justification=(
-                result.statement.justification.value
-                if result.statement.justification
-                else None
+                result.statement.justification.value if result.statement.justification else None
             ),
             confidence_score=result.statement.confidence_score,
             impact_statement=result.statement.impact_statement,
@@ -150,7 +151,7 @@ async def triage_vuln(
 
 
 async def check_iac_drift(
-    ctx: dict[str, Any],
+    _ctx: dict[str, Any],
     tenant_id: str,
     repo_id: str,
 ) -> dict[str, Any]:
@@ -182,7 +183,9 @@ async def check_iac_drift(
 
         logger.info(
             "check_iac_drift: tenant=%s repo=%s invalidated=%d",
-            tenant_id, repo_id, invalidated,
+            tenant_id,
+            repo_id,
+            invalidated,
         )
         return {
             "tenant_id": tenant_id,
@@ -207,5 +210,5 @@ class WorkerSettings:
         logger.info("Worker started, config loaded")
 
     @staticmethod
-    async def on_shutdown(ctx: dict[str, Any]) -> None:
+    async def on_shutdown(_ctx: dict[str, Any]) -> None:
         logger.info("Worker shutting down")

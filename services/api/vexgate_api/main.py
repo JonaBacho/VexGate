@@ -1,8 +1,8 @@
 """FastAPI application entrypoint."""
 
 import logging
-from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +11,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from vexgate_core.config import load_config
 from vexgate_core.db.session import init_db
 
-from .routers import health, tenants, vulns, vex, jobs, config as config_router
+from .routers import config as config_router
+from .routers import health, jobs, tenants, vex, vulns
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ app = create_app()
 
 if __name__ == "__main__":
     import os
+
     import uvicorn
 
     uvicorn.run(

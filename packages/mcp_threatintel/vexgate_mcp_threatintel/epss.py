@@ -157,9 +157,7 @@ class EPSSClient:
             key = self._cache_key(cve_norm)
             cached = self._cache.get(key, default=diskcache.ENOVAL)
             if cached is not diskcache.ENOVAL:
-                results[cve_norm] = (
-                    EPSSData.model_validate(cached) if cached is not None else None
-                )
+                results[cve_norm] = EPSSData.model_validate(cached) if cached is not None else None
             else:
                 to_fetch.append(cve_norm)
 
@@ -171,7 +169,9 @@ class EPSSClient:
                 raw = await self._fetch_raw(cve_param)
             except Exception:
                 logger.warning(
-                    "EPSS batch fetch failed for chunk %d-%d", i, i + len(chunk),
+                    "EPSS batch fetch failed for chunk %d-%d",
+                    i,
+                    i + len(chunk),
                     exc_info=True,
                 )
                 # Mark all CVEs in this chunk as None
@@ -205,7 +205,7 @@ class EPSSClient:
         await self._client.aclose()
         self._cache.close()
 
-    async def __aenter__(self) -> "EPSSClient":
+    async def __aenter__(self) -> EPSSClient:
         return self
 
     async def __aexit__(self, *_: object) -> None:

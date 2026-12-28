@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import AsyncGenerator
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -29,7 +29,7 @@ def get_config(request: Request) -> VexGateConfig:
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Security(_bearer)],
-    config: Annotated[VexGateConfig, Depends(get_config)],
+    _config: Annotated[VexGateConfig, Depends(get_config)],
 ) -> dict[str, str]:
     if credentials is None:
         # Allow unauthenticated in dev mode
@@ -52,7 +52,7 @@ async def get_current_user(
         ) from exc
 
 
-def require_permission(permission: str):
+def require_permission(permission: str) -> Any:
     """Dependency factory — raises 403 if the user lacks a permission."""
 
     async def _check(
@@ -68,11 +68,7 @@ def require_permission(permission: str):
             return user
         # Check exact match and wildcard prefix (e.g. "verdicts:*" covers "verdicts:read")
         resource, _, action = permission.partition(":")
-        allowed = (
-            permission in perms
-            or f"{resource}:*" in perms
-            or "*" in perms
-        )
+        allowed = permission in perms or f"{resource}:*" in perms or "*" in perms
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

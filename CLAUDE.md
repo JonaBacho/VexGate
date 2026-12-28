@@ -50,3 +50,17 @@ Produis un document d'architecture complet et actionnable comprenant :
 7. **Roadmap de développement par phases (MVP -> v1 -> Fédération)** avec les critères de validation de chaque étape.
 
 Sois concret, évite les généralités, et appuie-toi sur les meilleures pratiques et standards open-source actuels. Si un choix comporte des compromis (ex. LangGraph vs PydanticAI, règles Wazuh vs OpenSearch Dashboards Saved Objects), expose-les brièvement avant de trancher.
+
+---
+
+### 4. Guidelines de contribution (Claude)
+
+**Avant chaque commit, toujours exécuter :**
+```bash
+uv run ruff check --fix packages/ services/
+uv run ruff format packages/ services/
+uv run pytest tests/ -q
+```
+S'assurer que `ruff check` retourne "All checks passed!" et que tous les tests passent avant de créer un commit.
+
+**Ne jamais ajouter de ligne `Co-Authored-By` dans les messages de commit.**

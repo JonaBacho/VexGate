@@ -1,16 +1,14 @@
 """Vulnerability endpoints — list, filter, trigger triage."""
 
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import select
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from vexgate_core.db.models import VulnRow
 from vexgate_core.models.vuln import WazuhVulnSeverity
 
-from ..deps import ConfigDep, SessionDep, UserDep, require_permission
+from ..deps import ConfigDep, SessionDep, require_permission
 
 router = APIRouter()
 
@@ -18,14 +16,14 @@ router = APIRouter()
 @router.get("")
 async def list_vulns(
     db: SessionDep,
-    user: Annotated[dict, Depends(require_permission("vulns:read"))],
-    tenant_id: str | None = Query(default=None),
-    agent_id: str | None = Query(default=None),
-    cve: str | None = Query(default=None),
-    severity: WazuhVulnSeverity | None = Query(default=None),
-    cisa_kev: bool | None = Query(default=None),
-    limit: int = Query(default=50, le=500),
-    offset: int = Query(default=0),
+    _user: Annotated[dict, Depends(require_permission("vulns:read"))],
+    tenant_id: str | None = Query(default=None),  # noqa: B008
+    agent_id: str | None = Query(default=None),  # noqa: B008
+    cve: str | None = Query(default=None),  # noqa: B008
+    severity: WazuhVulnSeverity | None = Query(default=None),  # noqa: B008
+    cisa_kev: bool | None = Query(default=None),  # noqa: B008
+    limit: int = Query(default=50, le=500),  # noqa: B008
+    offset: int = Query(default=0),  # noqa: B008
 ) -> dict:
     stmt = select(VulnRow)
     if tenant_id:
@@ -53,7 +51,7 @@ async def list_vulns(
 async def get_vuln(
     vuln_id: int,
     db: SessionDep,
-    user: Annotated[dict, Depends(require_permission("vulns:read"))],
+    _user: Annotated[dict, Depends(require_permission("vulns:read"))],
 ) -> dict:
     row = await db.get(VulnRow, vuln_id)
     if row is None:
@@ -65,9 +63,9 @@ async def get_vuln(
 async def trigger_sync(
     tenant_id: str,
     wazuh_instance_id: str,
-    db: SessionDep,
+    _db: SessionDep,
     config: ConfigDep,
-    user: Annotated[dict, Depends(require_permission("vulns:sync"))],
+    _user: Annotated[dict, Depends(require_permission("vulns:sync"))],
 ) -> dict:
     """Trigger a Wazuh sync job for a tenant/instance."""
     tenant = config.get_tenant(tenant_id)
@@ -75,7 +73,9 @@ async def trigger_sync(
         raise HTTPException(status_code=404, detail=f"Tenant '{tenant_id}' not found")
     wazuh = next((w for w in tenant.wazuh_instances if w.id == wazuh_instance_id), None)
     if wazuh is None:
-        raise HTTPException(status_code=404, detail=f"Wazuh instance '{wazuh_instance_id}' not found")
+        raise HTTPException(
+            status_code=404, detail=f"Wazuh instance '{wazuh_instance_id}' not found"
+        )
     # Enqueue the sync job via ARQ
     # (In production: await arq_pool.enqueue_job("sync_wazuh_vulns", tenant_id, wazuh_instance_id))
     return {

@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..models.tenant import GitRepoConfig, LLMProviderConfig, Tenant, WazuhConfig
+from ..models.tenant import LLMProviderConfig, Tenant
 
 
 class CorrelationConfig(BaseModel):

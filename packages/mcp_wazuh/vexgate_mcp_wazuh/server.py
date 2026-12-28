@@ -17,15 +17,17 @@ import asyncio
 import json
 import logging
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import TextContent, Tool
 
 from vexgate_core.config.loader import load_config
-from vexgate_core.config.schema import VexGateConfig
-from vexgate_core.models.tenant import ConnectorPermissions, WazuhConfig
+from vexgate_core.models.tenant import ConnectorPermissions, WazuhConfig  # noqa: TC001
+
+if TYPE_CHECKING:
+    from vexgate_core.config.schema import VexGateConfig
 
 from .client import WazuhAPIError, WazuhAuthError, WazuhClient, WazuhNotFoundError
 
@@ -58,7 +60,7 @@ TOOLS: list[Tool] = [
             "properties": {
                 "wazuh_instance_id": {
                     "type": "string",
-                    "description": "ID of the Wazuh instance as declared in VexGate config (WazuhConfig.id).",
+                    "description": "ID of the Wazuh instance as declared in VexGate config.",
                 },
                 "tenant_id": {
                     "type": "string",
@@ -109,7 +111,7 @@ TOOLS: list[Tool] = [
                         "type": "string",
                         "enum": ["Critical", "High", "Medium", "Low", "None", "Untriaged"],
                     },
-                    "description": "Only return vulnerabilities with one of these severities. Omit for all.",
+                    "description": "Only return vulnerabilities with one of these severities. Omit for all.",  # noqa: E501
                 },
                 "limit": {
                     "type": "integer",
@@ -126,7 +128,7 @@ TOOLS: list[Tool] = [
         name=TOOL_GET_VULN_BATCH,
         description=(
             "Retrieve recent vulnerability detections across ALL agents on a Wazuh instance "
-            "in a single call. Iterates agents, fetches their CVEs, and returns a consolidated list. "
+            "in a single call. Iterates agents, fetches CVEs, and returns a consolidated list. "
             "Useful for initial triage or batch correlation runs. "
             "Filtered by minimum severity to reduce noise."
         ),
@@ -145,14 +147,14 @@ TOOLS: list[Tool] = [
                     "type": "string",
                     "enum": ["Critical", "High", "Medium", "Low"],
                     "default": "High",
-                    "description": "Minimum severity level to include (Critical > High > Medium > Low).",
+                    "description": "Minimum severity (Critical > High > Medium > Low).",
                 },
                 "limit": {
                     "type": "integer",
                     "default": 500,
                     "minimum": 1,
                     "maximum": 2000,
-                    "description": "Maximum total vulnerability records to return across all agents.",
+                    "description": "Maximum total vulnerability records to return across agents.",
                 },
             },
             "required": ["wazuh_instance_id", "tenant_id"],
@@ -187,7 +189,10 @@ TOOLS: list[Tool] = [
                 },
                 "justification": {
                     "type": "string",
-                    "description": "Short justification string stored as the CDB list value (e.g. 'port_not_exposed:tf:main.tf:42:abc1234').",
+                    "description": (
+                        "Short justification stored as the CDB list value "
+                        "(e.g. 'port_not_exposed:tf:main.tf:42:abc1234')."
+                    ),
                 },
             },
             "required": ["wazuh_instance_id", "tenant_id", "cve_id", "agent_name", "justification"],
@@ -284,9 +289,7 @@ def _resolve_wazuh_config(
 
     wazuh_cfg = next((w for w in tenant.wazuh_instances if w.id == wazuh_instance_id), None)
     if wazuh_cfg is None:
-        raise ValueError(
-            f"Wazuh instance '{wazuh_instance_id}' not found in tenant '{tenant_id}'."
-        )
+        raise ValueError(f"Wazuh instance '{wazuh_instance_id}' not found in tenant '{tenant_id}'.")
     return wazuh_cfg
 
 
@@ -339,7 +342,7 @@ def build_server(config: VexGateConfig) -> Server:
             # Configuration / permission issues — return as structured error
             payload = {"error": str(exc), "tool": name, "ok": False}
             return [TextContent(type="text", text=json.dumps(payload, default=str))]
-        except (WazuhAuthError,) as exc:
+        except WazuhAuthError as exc:
             payload = {
                 "error": f"Wazuh authentication/authorisation error: {exc}",
                 "tool": name,
@@ -398,12 +401,8 @@ async def _dispatch(
 # ---------------------------------------------------------------------------
 
 
-async def _handle_list_agents(
-    config: VexGateConfig, args: dict[str, Any]
-) -> dict[str, Any]:
-    wazuh_cfg = _resolve_wazuh_config(
-        config, args["tenant_id"], args["wazuh_instance_id"]
-    )
+async def _handle_list_agents(config: VexGateConfig, args: dict[str, Any]) -> dict[str, Any]:
+    wazuh_cfg = _resolve_wazuh_config(config, args["tenant_id"], args["wazuh_instance_id"])
     # read is always required; it defaults to True, but make it explicit
     _require_permission(wazuh_cfg.permissions, "read", wazuh_cfg.id)
 
@@ -427,12 +426,8 @@ async def _handle_list_agents(
     }
 
 
-async def _handle_get_agent_vulns(
-    config: VexGateConfig, args: dict[str, Any]
-) -> dict[str, Any]:
-    wazuh_cfg = _resolve_wazuh_config(
-        config, args["tenant_id"], args["wazuh_instance_id"]
-    )
+async def _handle_get_agent_vulns(config: VexGateConfig, args: dict[str, Any]) -> dict[str, Any]:
+    wazuh_cfg = _resolve_wazuh_config(config, args["tenant_id"], args["wazuh_instance_id"])
     _require_permission(wazuh_cfg.permissions, "read", wazuh_cfg.id)
 
     agent_id: str = str(args["agent_id"])
@@ -456,19 +451,19 @@ async def _handle_get_agent_vulns(
     }
 
 
-async def _handle_get_vuln_batch(
-    config: VexGateConfig, args: dict[str, Any]
-) -> dict[str, Any]:
-    wazuh_cfg = _resolve_wazuh_config(
-        config, args["tenant_id"], args["wazuh_instance_id"]
-    )
+async def _handle_get_vuln_batch(config: VexGateConfig, args: dict[str, Any]) -> dict[str, Any]:
+    wazuh_cfg = _resolve_wazuh_config(config, args["tenant_id"], args["wazuh_instance_id"])
     _require_permission(wazuh_cfg.permissions, "read", wazuh_cfg.id)
 
     severity_min: str = args.get("severity_min", "High")
     global_limit: int = int(args.get("limit", 500))
 
     # Build severity list from severity_min upward
-    sev_included = [s for s, rank in _SEVERITY_ORDER.items() if rank >= _SEVERITY_ORDER[severity_min] and rank > 0]
+    sev_included = [
+        s
+        for s, rank in _SEVERITY_ORDER.items()
+        if rank >= _SEVERITY_ORDER[severity_min] and rank > 0
+    ]
 
     collected: list[dict[str, Any]] = []
 
@@ -520,9 +515,7 @@ async def _handle_get_vuln_batch(
 async def _handle_create_not_affected(
     config: VexGateConfig, args: dict[str, Any]
 ) -> dict[str, Any]:
-    wazuh_cfg = _resolve_wazuh_config(
-        config, args["tenant_id"], args["wazuh_instance_id"]
-    )
+    wazuh_cfg = _resolve_wazuh_config(config, args["tenant_id"], args["wazuh_instance_id"])
     _require_permission(wazuh_cfg.permissions, "write_cdb_lists", wazuh_cfg.id)
 
     cve_id: str = str(args["cve_id"])
@@ -566,9 +559,7 @@ async def _handle_create_not_affected(
 async def _handle_remove_not_affected(
     config: VexGateConfig, args: dict[str, Any]
 ) -> dict[str, Any]:
-    wazuh_cfg = _resolve_wazuh_config(
-        config, args["tenant_id"], args["wazuh_instance_id"]
-    )
+    wazuh_cfg = _resolve_wazuh_config(config, args["tenant_id"], args["wazuh_instance_id"])
     _require_permission(wazuh_cfg.permissions, "write_cdb_lists", wazuh_cfg.id)
 
     cve_id: str = str(args["cve_id"])
@@ -601,12 +592,8 @@ async def _handle_remove_not_affected(
     }
 
 
-async def _handle_instance_stats(
-    config: VexGateConfig, args: dict[str, Any]
-) -> dict[str, Any]:
-    wazuh_cfg = _resolve_wazuh_config(
-        config, args["tenant_id"], args["wazuh_instance_id"]
-    )
+async def _handle_instance_stats(config: VexGateConfig, args: dict[str, Any]) -> dict[str, Any]:
+    wazuh_cfg = _resolve_wazuh_config(config, args["tenant_id"], args["wazuh_instance_id"])
     _require_permission(wazuh_cfg.permissions, "read", wazuh_cfg.id)
 
     async with WazuhClient(wazuh_cfg) as client:

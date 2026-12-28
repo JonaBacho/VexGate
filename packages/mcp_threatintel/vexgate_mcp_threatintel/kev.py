@@ -24,9 +24,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 logger = logging.getLogger(__name__)
 
-CISA_KEV_URL = (
-    "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-)
+CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 KEV_CACHE_TTL_SECONDS = 6 * 3600  # 6 hours
 KEV_CACHE_KEY = "cisa:kev:catalog"
 
@@ -197,7 +195,7 @@ class CISAKEVClient:
         await self._client.aclose()
         self._cache.close()
 
-    async def __aenter__(self) -> "CISAKEVClient":
+    async def __aenter__(self) -> CISAKEVClient:
         return self
 
     async def __aexit__(self, *_: object) -> None:

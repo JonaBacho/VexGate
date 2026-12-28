@@ -1,5 +1,12 @@
 from .iac import IaCContext, IaCControlType, IaCEvidence, IaCType, NetworkExposure
-from .tenant import Connector, ConnectorPermissions, ConnectorType, GitRepoConfig, Tenant, WazuhConfig
+from .tenant import (
+    Connector,
+    ConnectorPermissions,
+    ConnectorType,
+    GitRepoConfig,
+    Tenant,
+    WazuhConfig,
+)
 from .vex import (
     VexJustification,
     VexProduct,

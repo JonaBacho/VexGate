@@ -34,7 +34,9 @@ class SecretExclusionRule(BaseModel):
 
 
 DEFAULT_SECRET_EXCLUSIONS: list[SecretExclusionRule] = [
-    SecretExclusionRule(pattern="**/*.tfvars", reason="Terraform variable files may contain secrets"),
+    SecretExclusionRule(
+        pattern="**/*.tfvars", reason="Terraform variable files may contain secrets"
+    ),  # noqa: E501
     SecretExclusionRule(pattern="**/*secret*", reason="Files named *secret*"),
     SecretExclusionRule(pattern="**/*vault*", reason="Vault-related files"),
     SecretExclusionRule(pattern="**/*.key", reason="Private keys"),

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 import yaml
 
@@ -74,7 +76,7 @@ class ArgoCDParser:
         self,
         repo_path: Path,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> tuple[list[IaCEvidence], dict[str, Any]]:
         """Walk *repo_path* and return (evidences, argocd_meta).
 
@@ -96,7 +98,7 @@ class ArgoCDParser:
         for yaml_file in sorted(repo_path.rglob("*.yaml")) + sorted(repo_path.rglob("*.yml")):
             try:
                 file_evs, file_meta = self._parse_file(
-                    yaml_file, repo_path, commit_sha, asset_name
+                    yaml_file, repo_path, commit_sha, _asset_name
                 )
                 evidences.extend(file_evs)
                 argocd_meta["applications"].extend(file_meta.get("applications", []))
@@ -140,7 +142,7 @@ class ArgoCDParser:
         path: Path,
         repo_path: Path,
         commit_sha: str,
-        asset_name: str,
+        _asset_name: str,
     ) -> tuple[list[IaCEvidence], dict[str, Any]]:
         docs = _load_yaml_all(path)
         raw_text = path.read_text(encoding="utf-8", errors="replace")
@@ -154,16 +156,12 @@ class ArgoCDParser:
                 continue
             kind = doc.get("kind", "")
             if kind == "Application":
-                ev, app_meta = self._parse_application(
-                    doc, raw_text, rel_path, commit_sha
-                )
+                ev, app_meta = self._parse_application(doc, raw_text, rel_path, commit_sha)
                 if ev:
                     evidences.append(ev)
                 file_meta["applications"].append(app_meta)
             elif kind == "ApplicationSet":
-                ev, app_meta = self._parse_applicationset(
-                    doc, raw_text, rel_path, commit_sha
-                )
+                ev, app_meta = self._parse_applicationset(doc, raw_text, rel_path, commit_sha)
                 if ev:
                     evidences.append(ev)
                 file_meta["applications"].append(app_meta)
@@ -199,8 +197,8 @@ class ArgoCDParser:
         sync_status_obj = status.get("sync") or {}
         health_status_obj = status.get("health") or {}
 
-        sync_status = sync_status_obj.get("status")       # "Synced" / "OutOfSync" / None
-        health_status = health_status_obj.get("status")   # "Healthy" / "Degraded" / …
+        sync_status = sync_status_obj.get("status")  # "Synced" / "OutOfSync" / None
+        health_status = health_status_obj.get("status")  # "Healthy" / "Degraded" / …
         repo_url_ref = source.get("repoURL", "")
         target_revision = source.get("targetRevision", "HEAD")
         path_in_repo = source.get("path", "")
@@ -215,19 +213,21 @@ class ArgoCDParser:
         prune = bool((sync_policy.get("automated") or {}).get("prune", False))
         self_heal = bool((sync_policy.get("automated") or {}).get("selfHeal", False))
 
-        excerpt = _yaml_excerpt({
-            "kind": "Application",
-            "metadata": {"name": app_name, "namespace": namespace},
-            "spec": {
-                "source": source,
-                "destination": {"namespace": dest_ns, "server": dest_server},
-                "syncPolicy": sync_policy,
-            },
-            "status": {
-                "sync": {"status": sync_status},
-                "health": {"status": health_status},
-            },
-        })
+        excerpt = _yaml_excerpt(
+            {
+                "kind": "Application",
+                "metadata": {"name": app_name, "namespace": namespace},
+                "spec": {
+                    "source": source,
+                    "destination": {"namespace": dest_ns, "server": dest_server},
+                    "syncPolicy": sync_policy,
+                },
+                "status": {
+                    "sync": {"status": sync_status},
+                    "health": {"status": health_status},
+                },
+            }
+        )
 
         line_start = _find_line(raw_text, app_name)
         drift_text = " [DRIFT: OutOfSync]" if has_drift else ""
@@ -247,7 +247,7 @@ class ArgoCDParser:
             line_end=line_start + excerpt.count("\n"),
             commit_sha=commit_sha,
             excerpt=excerpt,
-            control_type=IaCControlType.NETWORK_POLICY,  # closest available; ArgoCD = deployment orchestration
+            control_type=IaCControlType.NETWORK_POLICY,  # closest fit; ArgoCD manages deployment
             iac_type=IaCType.ARGOCD,
             summary=summary,
         )
@@ -293,11 +293,13 @@ class ArgoCDParser:
         tmpl_spec = template.get("spec") or {}
         source = tmpl_spec.get("source") or {}
 
-        excerpt = _yaml_excerpt({
-            "kind": "ApplicationSet",
-            "metadata": {"name": name},
-            "spec": {"generators": generators, "template": {"spec": {"source": source}}},
-        })
+        excerpt = _yaml_excerpt(
+            {
+                "kind": "ApplicationSet",
+                "metadata": {"name": name},
+                "spec": {"generators": generators, "template": {"spec": {"source": source}}},
+            }
+        )
         line_start = _find_line(raw_text, name)
         summary = (
             f"ArgoCD ApplicationSet '{name}': "
@@ -345,23 +347,28 @@ class ArgoCDParser:
         cluster_resource_whitelist = spec.get("clusterResourceWhitelist") or []
         namespace_resource_blacklist = spec.get("namespaceResourceBlacklist") or []
 
-        excerpt = _yaml_excerpt({
-            "kind": "AppProject",
-            "metadata": {"name": name},
-            "spec": {
-                "sourceRepos": source_repos,
-                "destinations": destinations,
-                "clusterResourceWhitelist": cluster_resource_whitelist,
-                "namespaceResourceBlacklist": namespace_resource_blacklist,
-            },
-        })
+        excerpt = _yaml_excerpt(
+            {
+                "kind": "AppProject",
+                "metadata": {"name": name},
+                "spec": {
+                    "sourceRepos": source_repos,
+                    "destinations": destinations,
+                    "clusterResourceWhitelist": cluster_resource_whitelist,
+                    "namespaceResourceBlacklist": namespace_resource_blacklist,
+                },
+            }
+        )
         line_start = _find_line(raw_text, name)
+        dest_ns_list = [d.get("namespace") for d in destinations if isinstance(d, dict)]
+        cr_wl = [r.get("kind") for r in cluster_resource_whitelist if isinstance(r, dict)]
+        ns_bl = [r.get("kind") for r in namespace_resource_blacklist if isinstance(r, dict)]
         summary = (
             f"ArgoCD AppProject '{name}': "
             f"sourceRepos={source_repos}, "
-            f"destinations={[d.get('namespace') for d in destinations if isinstance(d, dict)]}, "
-            f"clusterResourceWhitelist={[r.get('kind') for r in cluster_resource_whitelist if isinstance(r, dict)]}, "
-            f"namespaceResourceBlacklist={[r.get('kind') for r in namespace_resource_blacklist if isinstance(r, dict)]}"
+            f"destinations={dest_ns_list}, "
+            f"clusterResourceWhitelist={cr_wl}, "
+            f"namespaceResourceBlacklist={ns_bl}"
         )
         return IaCEvidence(
             repo_id=self.repo_id,

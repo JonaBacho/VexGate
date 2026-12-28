@@ -8,7 +8,6 @@ import yaml
 
 from .schema import VexGateConfig
 
-
 _ENV_VAR_RE = re.compile(r"\$\{([^}]+)\}")
 
 

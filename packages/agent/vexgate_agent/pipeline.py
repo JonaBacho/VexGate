@@ -17,11 +17,8 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime
-from typing import Any
-from uuid import uuid4
+from typing import TYPE_CHECKING, Any
 
-from vexgate_core.config.schema import VexGateConfig
 from vexgate_core.models.iac import IaCContext, IaCControlType, NetworkExposure
 from vexgate_core.models.vex import (
     IaCEvidenceRef,
@@ -32,7 +29,10 @@ from vexgate_core.models.vex import (
     VexVulnerability,
     VulnTriageResult,
 )
-from vexgate_core.models.vuln import WazuhAgent, WazuhVulnBatch, WazuhVulnerability
+
+if TYPE_CHECKING:
+    from vexgate_core.config.schema import VexGateConfig
+    from vexgate_core.models.vuln import WazuhAgent, WazuhVulnBatch, WazuhVulnerability
 
 from .agent import TriageVerdict, apply_anti_hallucination_guard, build_triage_agent
 from .tools import TriageContext, get_iac_context, get_threat_intel
@@ -84,7 +84,7 @@ class TriagePipeline:
         self.mock_mode = mock_mode
         self._agent = None  # Lazy initialisation
 
-    def _get_agent(self, tenant_id: str):
+    def _get_agent(self, tenant_id: str) -> Any:
         """Return (or build) the PydanticAI agent for the given tenant.
 
         Each tenant can override the LLM provider; falls back to the global default.
@@ -93,11 +93,7 @@ class TriagePipeline:
             return self._agent
 
         tenant = self.config.get_tenant(tenant_id)
-        provider_id = (
-            getattr(tenant, "llm_provider_id", None)
-            if tenant
-            else None
-        )
+        provider_id = getattr(tenant, "llm_provider_id", None) if tenant else None
         llm_cfg = self.config.get_llm_provider(provider_id)
 
         if llm_cfg is None:
@@ -128,12 +124,10 @@ class TriagePipeline:
 
         Returns an enrichment dict that is stored in VulnTriageResult.enrichment.
         """
-        from pydantic_ai import RunContext as _RC  # local import to avoid circular
 
         # We call get_threat_intel directly (bypassing the agent's tool wrapper)
         # by constructing a minimal RunContext substitute.
         # For pipeline use, we call the tool function directly with a mock ctx.
-        import inspect
 
         # Direct call to our async tool function without an agent RunContext
         threat_intel = await _call_tool_direct(get_threat_intel, ctx_deps, vuln.cve)
@@ -274,16 +268,13 @@ class TriagePipeline:
             result = await triage_agent.run(prompt, deps=ctx_deps)
             verdict: TriageVerdict = result.data
         except Exception:
-            logger.error(
-                "LLM triage failed for %s / %s", vuln.cve, agent.name, exc_info=True
-            )
+            logger.error("LLM triage failed for %s / %s", vuln.cve, agent.name, exc_info=True)
             verdict = TriageVerdict(
                 status=VexStatus.UNDER_INVESTIGATION,
                 justification=None,
                 confidence_score=0.1,
                 impact_statement=(
-                    "Triage could not be completed: LLM invocation failed. "
-                    "Manual review required."
+                    "Triage could not be completed: LLM invocation failed. Manual review required."
                 ),
                 action_statement=None,
                 reasoning="LLM call raised an exception. See pipeline logs for details.",
@@ -363,9 +354,7 @@ class TriagePipeline:
             "threat_intel": threat_intel,
             "shortcut_used": shortcut_used,
             "skipped": skipped,
-            "skip_reason": (
-                "EPSS below threshold and not in CISA KEV" if skipped else None
-            ),
+            "skip_reason": ("EPSS below threshold and not in CISA KEV" if skipped else None),
             "llm_reasoning": verdict.reasoning if llm_invoked else None,
             "wazuh_instance_id": wazuh_instance_id,
             "iac_drift": iac_ctx.has_drift if iac_ctx else None,
@@ -434,14 +423,13 @@ class TriagePipeline:
         correlation_cfg = self.config.correlation
 
         # ------- Low-priority skip (not in KEV, low EPSS) -------
-        if (
-            not in_kev
-            and epss_score is not None
-            and epss_score < correlation_cfg.epss_threshold
-        ):
+        if not in_kev and epss_score is not None and epss_score < correlation_cfg.epss_threshold:
             logger.info(
                 "Skipping %s for asset=%s: EPSS=%.4f < threshold=%.2f and not in KEV",
-                vuln.cve, agent.name, epss_score, correlation_cfg.epss_threshold,
+                vuln.cve,
+                agent.name,
+                epss_score,
+                correlation_cfg.epss_threshold,
             )
             # Return a minimal low_priority result without an IaC context fetch
             mock_low = TriageVerdict(
@@ -457,18 +445,25 @@ class TriagePipeline:
                 reasoning="Deterministic skip: EPSS threshold not met, not in KEV.",
             )
             return self._build_result(
-                vuln=vuln, agent=agent, tenant_id=tenant_id,
+                vuln=vuln,
+                agent=agent,
+                tenant_id=tenant_id,
                 wazuh_instance_id=wazuh_instance_id,
-                verdict=mock_low, iac_ctx=None, threat_intel=threat_intel,
-                llm_invoked=False, llm_provider=None,
-                pipeline_start_ms=start, skipped=True,
+                verdict=mock_low,
+                iac_ctx=None,
+                threat_intel=threat_intel,
+                llm_invoked=False,
+                llm_provider=None,
+                pipeline_start_ms=start,
+                skipped=True,
             )
 
         # ------- CISA KEV: always affected -------
         if in_kev and correlation_cfg.cisa_kev_always_affected:
             logger.info(
                 "%s is in CISA KEV — forcing status=affected for asset=%s",
-                vuln.cve, agent.name,
+                vuln.cve,
+                agent.name,
             )
             kev_verdict = TriageVerdict(
                 status=VexStatus.AFFECTED,
@@ -485,20 +480,24 @@ class TriagePipeline:
                     "Consult the KEV entry for the CISA-mandated remediation deadline."
                 ),
                 reasoning=(
-                    f"Deterministic: CVE is in CISA KEV. Config.cisa_kev_always_affected=True. "
-                    f"LLM not needed."
+                    "Deterministic: CVE is in CISA KEV. Config.cisa_kev_always_affected=True. "
+                    "LLM not needed."
                 ),
             )
             # Still fetch IaC context for the audit trail
-            iac_ctx = await _call_tool_direct(
-                get_iac_context, ctx_deps, agent.name, tenant_id
-            )
+            iac_ctx = await _call_tool_direct(get_iac_context, ctx_deps, agent.name, tenant_id)
             return self._build_result(
-                vuln=vuln, agent=agent, tenant_id=tenant_id,
+                vuln=vuln,
+                agent=agent,
+                tenant_id=tenant_id,
                 wazuh_instance_id=wazuh_instance_id,
-                verdict=kev_verdict, iac_ctx=iac_ctx, threat_intel=threat_intel,
-                llm_invoked=False, llm_provider=None,
-                pipeline_start_ms=start, shortcut_used="cisa_kev_forced_affected",
+                verdict=kev_verdict,
+                iac_ctx=iac_ctx,
+                threat_intel=threat_intel,
+                llm_invoked=False,
+                llm_provider=None,
+                pipeline_start_ms=start,
+                shortcut_used="cisa_kev_forced_affected",
             )
 
         # ------- Fetch IaC context -------
@@ -511,34 +510,50 @@ class TriagePipeline:
         if shortcut_verdict is not None:
             logger.info(
                 "Kernel module shortcut: %s for %s → not_affected",
-                vuln.cve, agent.name,
+                vuln.cve,
+                agent.name,
             )
             return self._build_result(
-                vuln=vuln, agent=agent, tenant_id=tenant_id,
+                vuln=vuln,
+                agent=agent,
+                tenant_id=tenant_id,
                 wazuh_instance_id=wazuh_instance_id,
-                verdict=shortcut_verdict, iac_ctx=iac_ctx, threat_intel=threat_intel,
-                llm_invoked=False, llm_provider=None,
-                pipeline_start_ms=start, shortcut_used="kernel_module_blacklist",
+                verdict=shortcut_verdict,
+                iac_ctx=iac_ctx,
+                threat_intel=threat_intel,
+                llm_invoked=False,
+                llm_provider=None,
+                pipeline_start_ms=start,
+                shortcut_used="kernel_module_blacklist",
             )
 
         shortcut_verdict = self._check_perimeter_block_shortcut(vuln, iac_ctx)
         if shortcut_verdict is not None:
             logger.info(
                 "Perimeter block shortcut: %s for %s → not_affected",
-                vuln.cve, agent.name,
+                vuln.cve,
+                agent.name,
             )
             return self._build_result(
-                vuln=vuln, agent=agent, tenant_id=tenant_id,
+                vuln=vuln,
+                agent=agent,
+                tenant_id=tenant_id,
                 wazuh_instance_id=wazuh_instance_id,
-                verdict=shortcut_verdict, iac_ctx=iac_ctx, threat_intel=threat_intel,
-                llm_invoked=False, llm_provider=None,
-                pipeline_start_ms=start, shortcut_used="perimeter_block",
+                verdict=shortcut_verdict,
+                iac_ctx=iac_ctx,
+                threat_intel=threat_intel,
+                llm_invoked=False,
+                llm_provider=None,
+                pipeline_start_ms=start,
+                shortcut_used="perimeter_block",
             )
 
         # ------- Stage 3: LLM triage -------
         logger.info(
             "Invoking LLM for triage: CVE=%s asset=%s tenant=%s",
-            vuln.cve, agent.name, tenant_id,
+            vuln.cve,
+            agent.name,
+            tenant_id,
         )
         verdict, llm_provider = await self._run_llm_triage(
             vuln=vuln,
@@ -552,10 +567,15 @@ class TriagePipeline:
         verdict = apply_anti_hallucination_guard(verdict, iac_ctx)
 
         return self._build_result(
-            vuln=vuln, agent=agent, tenant_id=tenant_id,
+            vuln=vuln,
+            agent=agent,
+            tenant_id=tenant_id,
             wazuh_instance_id=wazuh_instance_id,
-            verdict=verdict, iac_ctx=iac_ctx, threat_intel=threat_intel,
-            llm_invoked=not self.mock_mode, llm_provider=llm_provider,
+            verdict=verdict,
+            iac_ctx=iac_ctx,
+            threat_intel=threat_intel,
+            llm_invoked=not self.mock_mode,
+            llm_provider=llm_provider,
             pipeline_start_ms=start,
         )
 
@@ -599,7 +619,8 @@ class TriagePipeline:
             except Exception:
                 logger.error(
                     "Unexpected error triaging %s for agent=%s",
-                    vuln.cve, batch.agent.name,
+                    vuln.cve,
+                    batch.agent.name,
                     exc_info=True,
                 )
                 # Produce a safe fallback result to avoid losing the CVE
@@ -613,7 +634,8 @@ class TriagePipeline:
 
         logger.info(
             "Batch triage complete: %d results for agent=%s",
-            len(results), batch.agent.name,
+            len(results),
+            batch.agent.name,
         )
         return results
 
@@ -623,7 +645,7 @@ class TriagePipeline:
 # ---------------------------------------------------------------------------
 
 
-async def _call_tool_direct(tool_fn, ctx_deps: TriageContext, *args):
+async def _call_tool_direct(tool_fn: Any, ctx_deps: TriageContext, *args: Any) -> Any:
     """Call a tool function directly without a PydanticAI RunContext.
 
     PydanticAI tools accept (ctx: RunContext[Deps], ...) but for direct
@@ -632,6 +654,7 @@ async def _call_tool_direct(tool_fn, ctx_deps: TriageContext, *args):
 
     This avoids spinning up a full agent run just to call a single tool.
     """
+
     # Build a minimal stub that satisfies RunContext attribute access
     class _FakeCtx:
         deps = ctx_deps
@@ -746,8 +769,7 @@ def _fallback_error_result(
         status=VexStatus.UNDER_INVESTIGATION,
         confidence_score=0.0,
         impact_statement=(
-            "Pipeline error: an unexpected exception prevented triage. "
-            "Manual review required."
+            "Pipeline error: an unexpected exception prevented triage. Manual review required."
         ),
         tenant_id=tenant_id,
     )

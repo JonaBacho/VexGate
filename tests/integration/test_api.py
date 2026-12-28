@@ -1,17 +1,22 @@
 """Integration tests for the FastAPI endpoints."""
 
+import os
+
 import pytest
 from httpx import AsyncClient, ASGITransport
 
-from vexgate_api.main import app
+from vexgate_api.main import app, lifespan
+
+os.environ.setdefault("DEBUG", "true")
 
 
 @pytest.fixture(scope="module")
 async def client():
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
-        yield c
+    async with lifespan(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            yield c
 
 
 @pytest.mark.asyncio
